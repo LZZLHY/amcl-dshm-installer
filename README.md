@@ -13,3 +13,21 @@ P1 和 P2 依赖测试者预先在 DSHM 工作区准备的单独夹具。缺少�
 - 输入清单与摘要见 `lib/guest.js`。安装此插件不会下载 JRE、签名工具或 HAP。本仓仅含测试源码。
 
 完整的设备调试、正式签装与调试证书签发均不属于上述离线签名测试。
+
+## 复现范围
+
+实验已固定到手机端 DSHM 1.1.8（1010038）和 AMCL 1.0.9 通用版。测试者预置输入不代表已实现自动首装。请关掉其他正在运行的 Linux 任务，并确认有充足的空闲空间。实验插件卸载不会删除下载目录内的文件。
+
+1. 在独立开发目录准备 [Alpine aarch64 Java 17 headless 原始包](https://dl-cdn.alpinelinux.org/alpine/v3.22/community/aarch64/openjdk17-jre-headless-17.0.19_p10-r0.apk) 及 [AMCL 官方 1.0.9 未签名 HAP](https://github.com/LZZLHY/amcl/releases/tag/v1.0.9)。这里的 Alpine 包是 Linux 包管理器的输入，不是手机要安装的应用。
+2. 使用 Python 3.11 及以上版本与 JBR 25.0.2 的 javac，在仓库目录运行 `python fixture/prepare.py --apk <Alpine包> --hap <官方HAP> --out <工程外目录> --javac <编译器路径>`。编译器不同可能导致测试类的摘要不同，须复核后才能更新固定摘要。
+3. 将单独生成的 AMCL-Lab-v1 目录作为测试输入放入 DSHM 的应用下载目录。只允许在本人的测试设备上执行。通过插件管理页添加本仓库后，按提示启用并重启 DSHM。阶段回执保存在该目录，状态工具可读取本次运行的非敏感摘要。测试完移走 enable.txt，避免重启时反复测试。
+
+## P3 独立无线调试试验
+
+默认不连接。只有在移走 P1–P2 启动标记、另备校验一致的 [Muka Rust HDC v0.2.0](https://github.com/Attect/muka_rust_hdc/releases/tag/v0.2.0) Linux ARM64 静态客户端和短时有效的本地测试请求后才会尝试。只支持本项目测试手机的目录布局和 UML 宿主网关，系统信任必须由设备主人决定。复用 DSHM 官方子进程服务，不读取 DSHM 的连接身份或私钥，不申请开发者授权，不安装 HAP。
+
+只传输随机无意义的测试串，插件在自身下载目录回读并比较后回收文件。连接、文件回读、清理分别出回执。系统拒绝时结束该请求。不会自动改系统设置、扫描端口或反复请求信任。本仓不附带现场请求、账号、证书、二进制或 HAP。
+
+## 本地回归
+
+在工程外的干净 Node 22 测试目录安装与手机匹配的 `@deepseek-ai/dsh-tools@0.2.3-alpha.3`，将本仓源码作为其子目录，进入该子目录运行 `node --test`。用例中的 HDC 传输为替身，不能替代手机回执。
