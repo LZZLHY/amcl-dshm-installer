@@ -268,3 +268,18 @@ test('旧版已有草稿需经限额确认才能续交，若云端已签发则�
   }
   assert.equal(count,1)
 })
+
+test('名额核对只能查列表和公钥，不显示材料、对象标识或私钥，不查询发布材料',async()=>{
+  const {inspectTeam}=await import('../lib/p4/inspect.js')
+  const d=await makeDraft('test','only'),leaf=await synthetic(d)
+  const read=[]
+  const result=await inspectTeam({
+    certificates:async()=>['1','1','2'].map((certType,i)=>({certName:'test'+i,certType,certObjectId:'object'+i})),
+    material:async id=>{read.push(id);return leaf.der}
+  },AbortSignal.timeout(2000))
+  assert.equal(result[0].verified,true)
+  assert.equal(result[1].duplicateOf,1)
+  assert.equal(result[2].type,'发布')
+  assert.deepEqual(read,['object0','object1'])
+  for(const forbidden of ['object1',d.privateKey,leaf.der.toString('base64')])assert.ok(!JSON.stringify(result).includes(forbidden))
+})
