@@ -283,3 +283,42 @@ test('名额核对只能查列表和公钥，不显示材料、对象标识或�
   assert.deepEqual(read,['object0','object1'])
   for(const forbidden of ['object1',d.privateKey,leaf.der.toString('base64')])assert.ok(!JSON.stringify(result).includes(forbidden))
 })
+
+test('已有调试证书只申请 Profile，不混入本机新私钥，重开复用并复验',async t=>{
+  const dir=await home(t),pass=randomUUID()
+  const v=await vault(dir,'test','team')
+  const handle=await v.unlock(pass,true)
+  const mine=await makeDraft('test','team')
+  await handle.save({...mine,certPending:true});handle.close()
+  const prior=await makeDraft('test','team')
+  const {der,sign}=await synthetic(prior)
+  const leaf=checkCert(der,prior)
+  let requested=0,stale=false
+  const cloud={select:()=>({uid:'test',team:'team'}),device:async()=>'registered',
+    certificates:async()=>[{id:'existing',certType:'1',certObjectId:'obj'}],
+    createProfile:async(c,d)=>{assert.equal(c,'existing');assert.equal(d,'registered');requested++;return 'known'},
+    material:async()=>sign(),createCert:async()=>assert.fail(),register:async()=>assert.fail()}
+  const identify=async()=>({leaf,source:'fixture',date:'test',fingerprint:stale?'wrong':'pinned',bytes:der})
+  for(const attempt of [0,1,2]){
+    const p=preparation({cloud,home:dir,identify,signal:AbortSignal.timeout(5000),progress:()=>{}})
+    const preview=await p.inspect(0,async()=>testDevice)
+    assert.equal(preview.choices.length,1)
+    if(attempt===2){
+      stale=true
+      await assert.rejects(p.submit(pass,true,false,0),/cert-choice/)
+    }else{
+      await assert.rejects(p.submit(pass,true,true,0),/cert-choice/)
+      const result=await p.submit(pass,true,false,0)
+      assert.ok(result.profileOnly);assert.ok(result.jit)
+      assert.equal(result.profile,attempt===0?'created':'reused')
+    }
+    assert.equal(requested,1)
+  }
+  const final=await v.unlock(pass,false)
+  assert.equal(final.draft.certPending,true)
+  assert.ok(final.draft.privateKey===mine.privateKey)
+  assert.equal(final.draft.profile,undefined)
+  assert.equal(final.draft.profileOnly.kind,'profile-only')
+  assert.equal(final.draft.profileOnly.privateKey,undefined)
+  final.close()
+})
