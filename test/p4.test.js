@@ -196,3 +196,28 @@ test('本机浏览器模拟全流程，抗跨站、回调重放、重复提交�
   assert.ok(!JSON.stringify(seen).includes('one-time-mock'))
   await post('close')
 })
+
+test('设备授权超时后保留原团队，支持再次检查，登录回调不得重放',async t=>{
+  const ctrl=new AbortController()
+  t.after(()=>ctrl.abort())
+  const svc=await startService({home:await home(t),port:12345,signal:ctrl.signal,notify:()=>{},
+    makeCloud:()=>({login:async()=>[{index:1,personal:true,label:'mine'}],close(){}}),
+    makePlan:()=>({inspect:async()=>{throw Error('HDC_TIMEOUT')},clear(){}})})
+  const url='http://127.0.0.1:'+svc.webPort
+  const post=(name,body={})=>browser(url+'/'+name,{method:'POST',body:JSON.stringify(body),
+    headers:{origin:url,'content-type':'application/json','x-amcl-page':'c'.repeat(64)}})
+  const probe=await browser(url+'/reach',{method:'POST',body:'probe=1',headers:{origin:url,host:'localhost:'+svc.webPort}})
+  assert.equal(probe.status,200)
+  const login=new URL((await (await post('login')).json()).login)
+  const result=await browser(url+'/callback',{method:'POST',headers:{origin:portal,host:'localhost:'+svc.webPort},
+    body:new URLSearchParams({code:login.searchParams.get('code'),tempToken:'temporary-test'})})
+  assert.equal(result.status,303)
+  await post('inspect',{index:1})
+  const st=(await post('status')).json()
+  assert.equal(st.state,'teams')
+  assert.equal(st.teams[0].index,1)
+  assert.equal(st.error,'HDC_TIMEOUT')
+  assert.equal((await post('inspect',{index:0})).status,400)
+  assert.equal((await post('inspect',{index:1})).status,200)
+  await post('close')
+})
