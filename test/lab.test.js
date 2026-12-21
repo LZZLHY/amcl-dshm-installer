@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, writeFile, mkdir, readFile, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, writeFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply } from '../lib/index.js'
@@ -21,6 +21,25 @@ test('同版本 Harness 工具注册，不依赖设备与登录',async t=>{
   assert.equal(tools[0].name,'amcl_lab_status')
   const res=await tools[0].execute({})
   assert.equal(JSON.parse(res.text)[0].phase,'P0')
+})
+
+test('Cordis 注册后定时器保留，可正确卸载并产生 P0 回执',async t=>{
+  const dir=await temporary(t)
+  const prev=process.env.DSHM_PUBLIC_DOWNLOAD
+  process.env.DSHM_PUBLIC_DOWNLOAD=dir
+  let dispose
+  t.after(()=>{
+    dispose?.()
+    if(prev===undefined)delete process.env.DSHM_PUBLIC_DOWNLOAD
+    else process.env.DSHM_PUBLIC_DOWNLOAD=prev
+  })
+  apply({tools:{register(){}},subprocess:{},effect(setup){dispose=setup()}})
+  assert.equal(typeof dispose,'function')
+  for(let i=0;i<50;i++){
+    if((await readdir(join(dir,'AMCL-Lab')).catch(()=>[])).length) return
+    await new Promise(r=>setTimeout(r,10))
+  }
+  assert.fail('P0 回执缺失')
 })
 test('没有手动准备的夹具不启动 Linux，错误摘要直接拒绝',async t=>{
   const dir=await temporary(t)
