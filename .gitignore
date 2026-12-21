@@ -8,3 +8,13 @@ node_modules/
 *.tgz
 *.log
 .env
+*.bin
+*.pfx
+*.p8
+*.key
+*.csr
+*.crt
+*.log.*
+*.req
+*request.json
+*open.json

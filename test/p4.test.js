@@ -1,0 +1,198 @@
+import test from 'node:test'
+import { createRequire } from 'node:module'
+const { request }=createRequire(import.meta.url)('node:http')
+
+// 模拟手机浏览器发出的表单请求，测试端也兼容禁用 WASM 的 Node 环境。
+function browser(url,opts={}){
+  return new Promise((resolve,reject)=>{
+    const body=opts.body?.toString()
+    const headers=body?{'content-length':Buffer.byteLength(body),
+      'content-type':'application/x-www-form-urlencoded',...opts.headers}:opts.headers
+    const req=request(url,{method:opts.method||'GET',headers},res=>{
+      let data=''
+      res.on('data',chunk=>data+=chunk)
+      res.on('end',()=>resolve({status:res.statusCode,json:()=>JSON.parse(data)}))
+    })
+    req.on('error',reject);req.end(body)
+  })
+}
+import assert from 'node:assert/strict'
+import { randomUUID, webcrypto, X509Certificate } from 'node:crypto'
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Script } from 'node:vm'
+import * as pki from 'pkijs'
+import * as asn from 'asn1js'
+import { parseDevice } from '../lib/local.js'
+import { createCloud, parseCallback, materialUrl, portal } from '../lib/p4/cloud.js'
+import { app, jit, makeDraft, checkCert, checkProfile } from '../lib/p4/pki.js'
+import { vault } from '../lib/p4/vault.js'
+import { preparation } from '../lib/p4/prepare.js'
+import { startService, safeError } from '../lib/p4/service.js'
+import { page } from '../lib/p4/page.js'
+
+const testDevice='A'.repeat(64)
+async function home(t){
+  const d=await mkdtemp(join(tmpdir(),'lab-p4-'))
+  t.after(()=>rm(d,{recursive:true,force:true}))
+  return d
+}
+
+test('P4 拒绝多设备标识、重复字段、过期和错误来源，不回显错误正文',()=>{
+  assert.equal(parseDevice('ok\n'+testDevice.toLowerCase()+'\n'),testDevice)
+  assert.throws(()=>parseDevice(testDevice+'\n'+testDevice))
+  const state={code:randomUUID(),deadline:Date.now()+1000}
+  const form='code='+state.code+'&tempToken=test'
+  assert.equal(parseCallback(form,state,portal).site,'CN')
+  assert.throws(()=>parseCallback(form,state,'https://example.org'))
+  assert.throws(()=>parseCallback(form+'&code=bad',state,portal))
+  assert.throws(()=>parseCallback(form,{...state,deadline:0},portal))
+  assert.throws(()=>parseCallback(form,{...state,code:'no'},portal))
+  assert.equal(safeError(Error('sensitive debug text')),'unexpected')
+  for(const url of ['http://a.huawei.com/x','https://a.huawei.com.example.com','https://127.0.0.1',
+    'https://a.huawei.com:444','https://user@a.huawei.com'])assert.throws(()=>materialUrl(url))
+  assert.equal(materialUrl('https://a.myhuaweicloud.com/object').hostname,'a.myhuaweicloud.com')
+})
+
+test('真实加密落盘和口令解锁，禁止覆盖、不在文件中出现明文',async t=>{
+  const dir=await home(t)
+  const user=await vault(dir,'test','team')
+  const pass=randomUUID()
+  const a=await user.unlock(pass,true)
+  const d=await makeDraft('test','team')
+  await a.save(d)
+  a.close()
+  const sub=join(dir,'amcl-lab-p4')
+  const file=await readFile(join(sub,(await readdir(sub))[0]),'utf8')
+  for(const value of [d.privateKey,d.csr,d.alias,pass])assert.ok(!file.includes(value))
+  await assert.rejects(user.unlock(randomUUID(),false),/unlock/)
+  await assert.rejects(user.unlock(pass,true),/vault-changed/)
+  const b=await user.unlock(pass,false)
+  assert.ok(b.draft.privateKey===d.privateKey)
+  b.close()
+})
+
+// 使用每轮全新、仅驻内存的离线测试证书，不生成可用于安装的材料。
+async function synthetic(draft){
+  const sk=await webcrypto.subtle.importKey('pkcs8',Buffer.from(draft.privateKey,'base64'),{name:'ECDSA',namedCurve:'P-256'},false,['sign'])
+  const request=pki.CertificationRequest.fromBER(Buffer.from(draft.csr.split('\n').slice(1,-2).join(''),'base64'))
+  assert.ok(await request.verify())
+  const cert=new pki.Certificate()
+  cert.version=2
+  cert.serialNumber=new asn.Integer({value:7})
+  cert.subject=request.subject;cert.issuer=request.subject
+  cert.notBefore.value=new Date(Date.now()-60000)
+  cert.notAfter.value=new Date(Date.now()+3600000)
+  cert.subjectPublicKeyInfo=request.subjectPublicKeyInfo
+  await cert.sign(sk,'SHA-256')
+  const der=Buffer.from(cert.toSchema().toBER(false))
+  const pem=new X509Certificate(der).toString()
+  async function sign({bundle=app,device=testDevice,acl=jit,expires=Math.floor(Date.now()/1000)+2400}={}){
+    const bytes=Buffer.from(JSON.stringify({type:'debug',
+      'bundle-info':{'development-certificate':pem,'bundle-name':bundle},
+      'debug-info':{'device-ids':[device]},acls:{'allowed-acls':[acl]},
+      validity:{'not-before':Math.floor(Date.now()/1000)-10,'not-after':expires}}))
+    const cms=new pki.SignedData({version:1,certificates:[cert],
+      encapContentInfo:new pki.EncapsulatedContentInfo({eContentType:'1.2.840.113549.1.7.1',
+        eContent:new asn.OctetString({valueHex:Uint8Array.from(bytes).buffer})}),
+      signerInfos:[new pki.SignerInfo({version:1,sid:new pki.IssuerAndSerialNumber({issuer:cert.issuer,serialNumber:cert.serialNumber})})]})
+    await cms.sign(sk,0,'SHA-256')
+    return Buffer.from(new pki.ContentInfo({contentType:'1.2.840.113549.1.7.2',content:cms.toSchema()}).toSchema().toBER(false))
+  }
+  return {der,sign}
+}
+
+test('真实 CMS 验证绑定证书、包名、设备、ACL 和期限，篡改立即失败',async()=>{
+  const d=await makeDraft('x','y'), s=await synthetic(d)
+  const leaf=checkCert(s.der,d)
+  const other=await makeDraft('x','y')
+  assert.throws(()=>checkCert(s.der,other),/key-mismatch/)
+  const signed=await s.sign()
+  assert.ok((await checkProfile(signed,leaf,testDevice)).expires>0)
+  for(const [key,val,reason] of [['device','B'.repeat(64),'device'],['bundle','wrong','package'],['acl','wrong','acl'],['expires',100,'time']]){
+    await assert.rejects(checkProfile(await s.sign({[key]:val}),leaf,testDevice),new RegExp('profile-'+reason))
+  }
+  signed[signed.indexOf(Buffer.from(app))]^=1
+  await assert.rejects(checkProfile(signed,leaf,testDevice))
+})
+
+test('经过本人确认才新增。重启后复用三份材料，不重复写入',async t=>{
+  const dir=await home(t),pass=randomUUID()
+  let cert=null,device='',data,profile,adds=0
+  const cloud={select:()=>({uid:'test',team:'individual'}),certificates:async()=>cert?[cert]:[],
+    device:async()=>device,register:async()=>{device='one';adds++},
+    createCert:async d=>{data=await synthetic(d);cert={certName:d.alias,id:'2',certObjectId:'cer'};adds++},
+    material:async id=>id==='cer'?data.der:profile,
+    createProfile:async()=>{profile=await data.sign();adds++;return 'profile'}}
+  for(const i of [0,1]){
+    const plan=preparation({home:dir,cloud,signal:AbortSignal.timeout(8000),progress:()=>{}})
+    const preview=await plan.inspect(0,async()=>testDevice)
+    assert.equal(preview.existing,!!i)
+    await assert.rejects(plan.submit(pass,false))
+    assert.equal(adds,i?3:0)
+    const r=await plan.submit(pass,true)
+    assert.equal(r.profile,i?'reused':'created')
+    assert.equal(adds,3)
+    await assert.rejects(plan.submit(pass,true))
+  }
+})
+
+test('授权刷新绑定原身份，网络失败不误判密钥或自动重发',async()=>{
+  const sig=AbortSignal.timeout(8000)
+  let attempts=0,refresh=0,adds=0
+  const send=async(url,opt)=>{
+    let value
+    if(url.includes('temptoken'))value={jwtToken:randomUUID()}
+    else if(url.includes('jwToken'))value={userInfo:{userId:123,accessToken:'access'+(++refresh)}}
+    else if(url.includes('user-team'))value={teams:[{id:123}]}
+    else if(url.endsWith('cert/list')){
+      assert.deepEqual(opt.body,{})
+      if(++attempts===1)throw Error('expired')
+      value={certList:[]}
+    } else {adds++;throw Error('network')}
+    return Buffer.from(JSON.stringify(value))
+  }
+  const client=createCloud(sig,send)
+  await client.login({temporary:randomUUID(),site:'CN'})
+  client.select(0)
+  assert.deepEqual(await client.certificates(),[])
+  assert.equal(refresh,2)
+  await assert.rejects(client.createCert({}),/network/)
+  assert.equal(adds,1)
+  client.close()
+  await assert.rejects(client.certificates(),/cancelled/)
+})
+
+test('本机浏览器模拟全流程，抗跨站、回调重放、重复提交和状态越权',async t=>{
+  const seen=[]
+  const ctrl=new AbortController()
+  t.after(()=>ctrl.abort())
+  const svc=await startService({home:await home(t),port:12345,signal:ctrl.signal,notify:e=>seen.push(e),
+    makeCloud:()=>({login:async()=>[{index:0,personal:true,label:'test-label'}],close(){}}),
+    makePlan:()=>({inspect:async()=>({existing:false}),submit:async()=>({cert:'created',device:'reused',profile:'created',jit:true}),clear(){}})})
+  const url='http://127.0.0.1:'+svc.webPort
+  const tab='a'.repeat(64)
+  const post=(path,body={},key=tab,origin=url)=>browser(url+'/'+path,{method:'POST',body:JSON.stringify(body),
+    headers:{'content-type':'application/json','x-amcl-page':key,origin}})
+  const p=await browser(url)
+  assert.equal(p.status,200)
+  new Script(page('test').split('<script nonce="test">')[1].split('</script>')[0])
+  assert.equal((await post('login',{},tab,'https://other.example')).status,403)
+  const login=new URL((await (await post('login')).json()).login)
+  assert.equal(login.origin,portal)
+  assert.equal((await post('status',{},'b'.repeat(64))).status,403)
+  const callback=()=>browser(url+'/callback',{method:'POST',redirect:'manual',headers:{origin:portal},
+    body:new URLSearchParams({code:login.searchParams.get('code'),tempToken:'one-time-mock'})})
+  assert.equal((await callback()).status,303)
+  assert.equal((await callback()).status,403)
+  await post('inspect',{index:0})
+  const st=await (await post('status')).json()
+  assert.equal(st.state,'review')
+  assert.equal((await post('submit',{confirm:true})).status,409)
+  await post('submit',{password:randomUUID(),confirm:true,revision:st.rev})
+  assert.equal((await (await post('status')).json()).state,'complete')
+  assert.ok(!JSON.stringify(seen).includes('test-label'))
+  assert.ok(!JSON.stringify(seen).includes('one-time-mock'))
+  await post('close')
+})

@@ -1,6 +1,6 @@
 {
   "name": "dsh-amcl-lab",
-  "version": "0.1.8",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "main": "lib/index.js",
@@ -14,11 +14,15 @@
     "README.md",
     "cordis.patch.yml"
   ],
-  "description": "在原版 DSHM 上验证 AMCL 首装所需的运行环境、测试签名和无线调试。不会安装应用。",
+  "description": "AMCL 初次调试材料准备。仅在机主确认后申请证书、注册本机和申请调试 Profile，不安装应用。",
   "scripts": {
     "test": "node --test"
   },
-  "dependencies": { "@webhdc/core": "0.1.5" },
+  "dependencies": {
+    "@webhdc/core": "0.1.5",
+    "pkijs": "3.4.3",
+    "asn1js": "3.1.0"
+  },
   "peerDependencies": {
     "@deepseek-ai/dsh-tools": ">=0.2.3-alpha.3 <0.4.0"
   },
