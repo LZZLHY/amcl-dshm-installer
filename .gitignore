@@ -1,0 +1,10 @@
+node_modules/
+*.hap
+*.p12
+*.p7b
+*.pem
+*.cer
+*.jar
+*.tgz
+*.log
+.env
