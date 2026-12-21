@@ -32,6 +32,18 @@ import { preparation } from '../lib/p4/prepare.js'
 import { startService, safeError } from '../lib/p4/service.js'
 import { page } from '../lib/p4/page.js'
 
+// 先核实切回前台的过渡状态，再等待业务终态，避免把中间态当作失败。
+async function afterForeground(post) {
+  const start=Date.now()
+  let st=await (await post('status')).json()
+  assert.equal(st.state,'foreground')
+  do {
+    await new Promise(r=>setTimeout(r,150))
+    st=await (await post('status')).json()
+    if(!['device','foreground'].includes(st.state))return st
+  }while(Date.now()-start<9000)
+  throw Error('foreground phase did not settle')
+}
 const testDevice='A'.repeat(64)
 async function home(t){
   const d=await mkdtemp(join(tmpdir(),'lab-p4-'))
@@ -187,7 +199,7 @@ test('本机浏览器模拟全流程，抗跨站、回调重放、重复提交�
   assert.equal((await callback()).status,303)
   assert.equal((await callback()).status,403)
   await post('inspect',{index:0})
-  const st=await (await post('status')).json()
+  const st=await afterForeground(post)
   assert.equal(st.state,'review')
   assert.equal((await post('submit',{confirm:true})).status,409)
   await post('submit',{password:randomUUID(),confirm:true,revision:st.rev})
@@ -213,11 +225,46 @@ test('设备授权超时后保留原团队，支持再次检查，登录回调�
     body:new URLSearchParams({code:login.searchParams.get('code'),tempToken:'temporary-test'})})
   assert.equal(result.status,303)
   await post('inspect',{index:1})
-  const st=(await post('status')).json()
+  const st=await afterForeground(post)
   assert.equal(st.state,'teams')
   assert.equal(st.teams[0].index,1)
   assert.equal(st.error,'HDC_TIMEOUT')
   assert.equal((await post('inspect',{index:0})).status,400)
   assert.equal((await post('inspect',{index:1})).status,200)
   await post('close')
+})
+
+test('证书额度拒绝后仅显式恢复，沿用原密钥和请求，未知结果则继续阻止重复申请',async t=>{
+  const dir=await home(t),password=randomUUID()
+  let alias,csr,attempts=0
+  const cloud={select:()=>({uid:'test',team:'personal'}),device:async()=>'known',certificates:async()=>[],
+    createCert:async d=>{
+      if(!attempts){alias=d.alias;csr=d.csr}
+      assert.equal(alias,d.alias);assert.ok(csr===d.csr)
+      attempts++
+      throw Error(attempts===1?'cloud-205389872':'network')
+    }}
+  for(const [explicit,reason,count] of [[false,/205389872/,1],[false,/205389872/,1],[true,/network/,2],[true,/check-cert/,2]]){
+    const plan=preparation({home:dir,cloud,signal:AbortSignal.timeout(4000),progress:()=>{}})
+    await plan.inspect(0,async()=>testDevice)
+    await assert.rejects(plan.submit(password,true,explicit),reason)
+    assert.equal(attempts,count)
+  }
+})
+test('旧版已有草稿需经限额确认才能续交，若云端已签发则绝不重复创建',async t=>{
+  const dir=await home(t),password=randomUUID()
+  const seed=await makeDraft('user','team')
+  const file=await vault(dir,'user','team')
+  const unlocked=await file.unlock(password,true)
+  await unlocked.save({...seed,certPending:true});unlocked.close()
+  let list=[],count=0
+  const cloud={select:()=>({uid:'user',team:'team'}),device:async()=>'known',certificates:async()=>list,
+    createCert:async()=>{count++;throw Error('cloud-205389872')},material:async()=>{throw Error('certificate-found')}}
+  for(const [explicit,reason] of [[false,/check-cert/],[true,/certificate-found/],[true,/205389872/]]){
+    list=String(reason).includes('certificate-found')?[{id:'1',certName:seed.alias,certObjectId:'cer'}]:[]
+    const m=preparation({home:dir,cloud,signal:AbortSignal.timeout(5000),progress:()=>{}})
+    await m.inspect(0,async()=>testDevice)
+    await assert.rejects(m.submit(password,true,explicit),reason)
+  }
+  assert.equal(count,1)
 })
