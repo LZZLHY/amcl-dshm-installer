@@ -301,8 +301,9 @@ test('已有调试证书只申请 Profile，不混入本机新私钥，重开复
   const identify=async()=>({leaf,source:'fixture',date:'test',fingerprint:stale?'wrong':'pinned',bytes:der})
   for(const attempt of [0,1,2]){
     const p=preparation({cloud,home:dir,identify,signal:AbortSignal.timeout(5000),progress:()=>{}})
-    const preview=await p.inspect(0,async()=>testDevice)
+    const preview=await p.inspect(0,async()=>testDevice,attempt===0?'registered':'')
     assert.equal(preview.choices.length,1)
+    if(attempt===0)await assert.rejects(p.submit(pass,true,false,-1),/cert-choice/)
     if(attempt===2){
       stale=true
       await assert.rejects(p.submit(pass,true,false,0),/cert-choice/)
@@ -321,4 +322,36 @@ test('已有调试证书只申请 Profile，不混入本机新私钥，重开复
   assert.equal(final.draft.profileOnly.kind,'profile-only')
   assert.equal(final.draft.profileOnly.privateKey,undefined)
   final.close()
+})
+
+test('已登记设备模式仅接受成员列表精确选项。页面和事件不泄漏 UDID、设备 ID 或证书正文',async t=>{
+  const ctrl=new AbortController()
+  t.after(()=>ctrl.abort())
+  const rows=[]
+  let queries=0
+  const svc=await startService({home:await home(t),port:32100,signal:ctrl.signal,notify:e=>rows.push(e),
+    makeCloud:()=>({login:async()=>[{index:0,personal:true,label:'test'}],close(){},select(){return {uid:'test',team:'team'}},
+      registered:async()=>[{id:'sensitive-device-id',label:'phone',udid:testDevice}]}),
+    makePlan:()=>({inspect:async(i,read,device)=>{
+      assert.equal(await read(),testDevice);assert.equal(device,'sensitive-device-id');queries++
+      return {existing:true,only:true,deviceKnown:true,count:1,choices:[]}
+    },clear(){}})})
+  const url='http://127.0.0.1:'+svc.webPort
+  const post=(name,body={})=>browser(url+'/'+name,{method:'POST',body:JSON.stringify(body),
+    headers:{origin:url,'content-type':'application/json','x-amcl-page':'e'.repeat(64)}})
+  const login=new URL((await post('login')).json().login)
+  await browser(url+'/callback',{method:'POST',headers:{origin:portal,host:'localhost:'+svc.webPort},
+    body:new URLSearchParams({code:login.searchParams.get('code'),tempToken:'temporary-test'})})
+  await post('registered',{index:0})
+  const v=(await post('status')).json()
+  assert.equal(v.state,'registered')
+  assert.match(v.devices[0].tag,/^[a-f0-9]{16}$/)
+  for(const sample of [testDevice,'sensitive-device-id'])assert.ok(!JSON.stringify([v,rows]).includes(sample))
+  assert.equal((await post('choose',{index:1,revision:v.rev})).status,400)
+  assert.equal((await post('choose',{index:0,revision:v.rev-1})).status,400)
+  assert.equal(queries,0)
+  await post('choose',{index:0,revision:v.rev})
+  assert.equal((await post('status')).json().only,true)
+  assert.equal(queries,1)
+  await post('close')
 })
