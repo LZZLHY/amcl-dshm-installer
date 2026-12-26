@@ -90,8 +90,13 @@ test('等待聚合中间进度，取消单次等待不取消底层任务，只�
   f.publish({state:'installing'})
   f.publish({state:'installed',targets:[target],result:{version:'1.0',code:1}})
   assert.equal(f.snapshot().verified,undefined)
+  const check=await wait2
+  assert.equal(check.next,'verify')
+  assert.equal(check.verified,undefined)
+  const waitForConfirmed=f.wait(check.cursor,1000)
+  f.publish({state:'install-verify'})
   f.publish({state:'installed',targets:[target],result:{version:'2.0',code:2,mode:'first'}})
-  assert.equal((await wait2).verified,true)
+  assert.equal((await waitForConfirmed).verified,true)
   f.publish({state:'closed'});assert.equal(f.snapshot().outcome,'installed')
   assert.equal(summarize({state:'uncertain'},'install').next,'verify')
   assert.equal(summarize({state:'uncertain',checkedOnce:true},'install').outcome,'unverified')
@@ -136,6 +141,16 @@ test('模型重复发起返回同一任务，跨对话不能读取、取消或�
   assert.equal((await m.run('follow',args)).outcome,'cancelled')
   assert.equal(m.calls.length,1)
   assert.equal((await m.tools.get('haplink_guide').execute({})).text,skill.content)
+})
+test('无页面的检查结束后可切换对话，新请求不继承旧任务或账号',async t=>{
+  const m=mock(t,{state:'agent-inspected',targets:[target]})
+  const a=await m.run('run',{url:'AMCL',intent:'inspect'},'first')
+  assert.equal(a.outcome,'inspected')
+  const b=await m.run('run',{url:'sample/test',intent:'inspect'},'second')
+  assert.equal(b.outcome,'inspected')
+  assert.notEqual(a.taskId,b.taskId)
+  assert.equal(m.count(),2)
+  assert.equal((await m.run('follow',{taskId:b.taskId,cursor:b.cursor},'first')).outcome,'unknown')
 })
 test('导航工具先结束、网页稍后报到时，不重复提示链接或重开授权',async t=>{
   const ctx={tools:{register(tool){ctx[tool.name]=tool}}}

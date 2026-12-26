@@ -1,6 +1,6 @@
 # HapLink 快签 · 给 DeepSeek 用的鸿蒙签装插件
 
-在 DSHM 对话里输入 `/haplink` 选择技能，或直接说“帮我安装 AMCL”、发来要安装的 GitHub 链接。DeepSeek 负责调用插件和报告结果，HapLink 负责核对、签名、安装和检查更新。手机端使用 Rust 签名工具，不依赖 Java。仅用于你有权调试的应用和设备。
+已装插件时，直接在 DSHM 发送 **`/haplink 安装 AMCL`**。命令后留一个空格。这样 Harness 会在模型开始处理前加入完整步骤。普通对话也可以让模型根据技能描述主动加载。DeepSeek 负责调用插件和报告结果，HapLink 负责核对、签名、安装和检查更新。手机端使用 Rust 签名工具，不依赖 Java。仅用于你有权调试的应用和设备。
 
 ## 第一次使用
 
@@ -14,11 +14,11 @@
 
 | 目标 | 发给 DeepSeek 的消息 |
 | --- | --- |
-| 安装 | 帮我安装 AMCL。 |
-| GitHub 链接 | 用 HapLink 安装 https://github.com/jonas-pi/FMphoto 。 |
-| 只签名 | 给 AMCL 签个名，导出就好，不安装。 |
-| 只检查 | 用 HapLink 检查这个仓库的 HAP 包名、版本和权限，不安装。 |
-| 查看更新 | 检查我用 HapLink 装过的应用有没有更新。 |
+| 安装 | `/haplink 安装 AMCL` |
+| GitHub 链接 | `/haplink 安装 https://github.com/jonas-pi/FMphoto` |
+| 只签名 | `/haplink 给 AMCL 签名并导出，不安装` |
+| 只检查 | `/haplink 只检查 AMCL 安装包的版本和权限` |
+| 查看更新 | `/haplink 检查更新` |
 
 支持公开仓库、Releases、标签页和带发行摘要的 HAP 附件。已有同版本时先核对手机实际状态。找到同版本已签副本后会复核签名、授权和原始文件。只要求签名且有可用副本时，无需再发起登录或调试连接。没有副本时优先使用已有身份和已登记设备，只有确实需要连接本机时才提示信任。
 
