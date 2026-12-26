@@ -60,3 +60,29 @@ test('只允许一次受管的本机页面导航，不接收外部登录或读�
   assert.equal(JSON.parse(seen[0][0].arguments).url,url)
   assert.equal(await openLocalPage({tools:{execute:async()=>({results:[{result:{isError:true}}]})}},url,signal),false)
 })
+
+test('只对尚未就绪的只读设备标识重试，拒绝多条标识及权限拒绝',async()=>{
+  const {checkedUdid}=await import('../lib/local.js')
+  const signal=AbortSignal.timeout(5000)
+  let count=0
+  const id='A'.repeat(64)
+  assert.equal(await checkedUdid(async k=>{assert.equal(k,'udid');return ++count===1?'':id},signal),id)
+  assert.equal(count,2)
+  let calls=0
+  await assert.rejects(checkedUdid(async()=>{calls++;return id+'\n'+id},signal),/device/)
+  await assert.rejects(checkedUdid(async()=>{calls++;return 'permission denied'},signal),/AUTH_FAILED/)
+  assert.equal(calls,2)
+})
+
+test('续装只枚举当前包名的规范输出，拒绝任意路径和无签名输入',async t=>{
+  const {copies,resumeCopy,verifyCopy}=await import('../lib/link/resume.js')
+  const {mkdir,writeFile}=await import('node:fs/promises')
+  const dir=await mkdtemp(join(tmpdir(),'haplink-copy-'));t.after(()=>rm(dir,{force:true,recursive:true}))
+  const root=join(dir,'HAP-Lab');await mkdir(root)
+  const target={bundle:'com.example.demo',name:'original.hap'}
+  for(const name of ['com.example.demo-12345678-signed.hap','com.example.alter-12345678-signed.hap',
+     'com.example.demo-12-signed.hap','original.hap'])await writeFile(join(root,name),'hello')
+  assert.deepEqual(await copies(dir,target),['com.example.demo-12345678-signed.hap'])
+  await assert.rejects(resumeCopy(dir,target,'../private.hap',AbortSignal.timeout(1000)),/hap-path/)
+  await assert.rejects(verifyCopy(Buffer.alloc(100),target),/resume-format/)
+})
