@@ -1,7 +1,7 @@
 {
   "name": "dsh-haplink",
   "displayName": "HapLink 快签",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

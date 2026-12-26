@@ -118,8 +118,10 @@ test('回环模拟器验证完整读通道，缺显式 SUCCESS 就没有设备�
   const {createServer}=await import('node:net')
   const {COMMAND,AUTH_TYPE,encodeHandshake,decodeHandshake,encodeHdcPacket,decodeHdcPacket}=await import('@webhdc/core')
   for(const permit of [false,true]){
+    let connections=0
     const seen=[]
     const server=createServer(async socket=>{
+      connections++
       try{
         for await(const frame of packets(socket)){
           const p=decodeHdcPacket(frame)
@@ -139,9 +141,17 @@ test('回环模拟器验证完整读通道，缺显式 SUCCESS 就没有设备�
     })
     await new Promise(r=>server.listen(0,'127.0.0.1',r))
     t.after(()=>server.close())
-    const op=withPackage(server.address().port,AbortSignal.timeout(6000),async()=>{},'com.example.hap',null,
+    const signal=AbortSignal.timeout(6000)
+    const op=withPackage(server.address().port,signal,async()=>{},'com.example.hap',null,
       async call=>{assert.equal(await call('sdk'),'26');assert.equal(await call('sdk'),'26')})
-    if(permit){await op;assert.deepEqual(seen,['param get const.ohos.apiversion','param get const.ohos.apiversion'])}
+    if(permit){
+      await op
+      const stages=[]
+      await withPackage(server.address().port,signal,async k=>stages.push(k),'com.example.hap','com.example.hap-12345678-signed.hap',
+        async call=>assert.equal(await call('sdk'),'26'))
+      assert.deepEqual(stages,['connection-reused']);assert.equal(connections,1)
+      assert.deepEqual(seen,Array(3).fill('param get const.ohos.apiversion'))
+    }
     else {await assert.rejects(op,/HDC_AUTH_FAILED/);assert.deepEqual(seen,[])}
   }
 })
