@@ -86,3 +86,62 @@ test('续装只枚举当前包名的规范输出，拒绝任意路径和无签�
   await assert.rejects(resumeCopy(dir,target,'../private.hap',AbortSignal.timeout(1000)),/hap-path/)
   await assert.rejects(verifyCopy(Buffer.alloc(100),target),/resume-format/)
 })
+
+test('本机调试映射为正整数会话和独立通道，保留认证、回执和拒绝状态原文',async()=>{
+  const {localChannels}=await import('../lib/link/transport.js')
+  const {COMMAND,AUTH_TYPE,encodeHandshake,decodeHandshake,encodeHdcPacket,decodeHdcPacket}=await import('@webhdc/core')
+  const ids=localChannels()
+  const frame=encodeHandshake({sessionId:0xffffffff,authType:AUTH_TYPE.NONE,buffer:Buffer.from('test')})
+  const hello=decodeHdcPacket(ids.send({channelId:0,command:COMMAND.KERNEL_HANDSHAKE,data:frame}))
+  assert.equal(hello.channelId,1)
+  const request=decodeHandshake(hello.data)
+  assert.ok(request.sessionId>0&&request.sessionId<=0x7fffffff)
+  assert.equal(request.authType,AUTH_TYPE.NONE)
+  assert.equal(Buffer.from(request.buffer).toString(),'test')
+  for(const status of [AUTH_TYPE.OK,AUTH_TYPE.FAIL,AUTH_TYPE.SIGNATURE]){
+    const data=encodeHandshake({sessionId:request.sessionId,authType:status,buffer:Buffer.from('unchanged')})
+    const packet=decodeHdcPacket(ids.receive(encodeHdcPacket(1,COMMAND.KERNEL_HANDSHAKE,data)))
+    assert.equal(packet.channelId,0);assert.deepEqual(packet.data,data)
+  }
+  for(const [wire,number] of [[2,0xfffffffe],[3,59],[4,0x80000000]]){
+    const msg=decodeHdcPacket(ids.send({channelId:number,command:COMMAND.UNITY_EXECUTE,data:Buffer.from('bm get -u')}))
+    assert.equal(msg.channelId,wire)
+    const back=decodeHdcPacket(ids.receive(encodeHdcPacket(wire,COMMAND.KERNEL_ECHO_RAW,Buffer.from('test'))))
+    assert.equal(back.channelId,number)
+    assert.equal(Buffer.from(back.data).toString(),'test')
+  }
+  assert.throws(()=>ids.receive(encodeHdcPacket(66,COMMAND.KERNEL_ECHO_RAW)),/frame/)
+})
+
+test('回环模拟器验证完整读通道，缺显式 SUCCESS 就没有设备命令',async t=>{
+  const {withPackage,packets}=await import('../lib/local.js')
+  const {createServer}=await import('node:net')
+  const {COMMAND,AUTH_TYPE,encodeHandshake,decodeHandshake,encodeHdcPacket,decodeHdcPacket}=await import('@webhdc/core')
+  for(const permit of [false,true]){
+    const seen=[]
+    const server=createServer(async socket=>{
+      try{
+        for await(const frame of packets(socket)){
+          const p=decodeHdcPacket(frame)
+          if(p.command===COMMAND.KERNEL_HANDSHAKE){
+            const hello=decodeHandshake(p.data)
+            assert.equal(p.channelId,1)
+            const detail=permit?Buffer.from('daemonauthstatus'+'7'.padEnd(16,' ')+'SUCCESS'):Buffer.alloc(0)
+            socket.write(encodeHdcPacket(1,COMMAND.KERNEL_HANDSHAKE,encodeHandshake({
+              authType:AUTH_TYPE.OK,sessionId:hello.sessionId,buffer:detail})))
+          }else if(p.command===COMMAND.UNITY_EXECUTE){
+            seen.push(Buffer.from(p.data).toString())
+            socket.write(encodeHdcPacket(p.channelId,COMMAND.KERNEL_ECHO_RAW,Buffer.from('26')))
+            socket.write(encodeHdcPacket(p.channelId,COMMAND.KERNEL_CHANNEL_CLOSE,Uint8Array.of(0)))
+          }
+        }
+      }catch(e){if(e.code!=='ECONNRESET')throw e}
+    })
+    await new Promise(r=>server.listen(0,'127.0.0.1',r))
+    t.after(()=>server.close())
+    const op=withPackage(server.address().port,AbortSignal.timeout(6000),async()=>{},'com.example.hap',null,
+      async call=>{assert.equal(await call('sdk'),'26');assert.equal(await call('sdk'),'26')})
+    if(permit){await op;assert.deepEqual(seen,['param get const.ohos.apiversion','param get const.ohos.apiversion'])}
+    else {await assert.rejects(op,/HDC_AUTH_FAILED/);assert.deepEqual(seen,[])}
+  }
+})
