@@ -11,7 +11,7 @@ function browser(url,opts={}){
     const req=request(url,{method:opts.method||'GET',headers},res=>{
       let data=''
       res.on('data',chunk=>data+=chunk)
-      res.on('end',()=>resolve({status:res.statusCode,json:()=>JSON.parse(data)}))
+      res.on('end',()=>resolve({status:res.statusCode,body:data,headers:res.headers,json:()=>JSON.parse(data)}))
     })
     req.on('error',reject);req.end(body)
   })
@@ -196,7 +196,12 @@ test('本机浏览器模拟全流程，抗跨站、回调重放、重复提交�
   assert.equal((await post('status',{},'b'.repeat(64))).status,403)
   const callback=()=>browser(url+'/callback',{method:'POST',redirect:'manual',headers:{origin:portal},
     body:new URLSearchParams({code:login.searchParams.get('code'),tempToken:'one-time-mock'})})
-  assert.equal((await callback()).status,303)
+  const landing=await callback()
+  assert.equal(landing.status,200)
+  assert.equal(landing.headers.location,undefined)
+  assert.match(landing.headers['content-type'],/^text\/html/)
+  assert.ok(!landing.body.includes('one-time-mock'))
+  assert.match(landing.body,/dsh:\/\/open/)
   assert.equal((await callback()).status,403)
   await post('inspect',{index:0})
   const st=await afterForeground(post)
@@ -223,7 +228,9 @@ test('设备授权超时后保留原团队，支持再次检查，登录回调�
   const login=new URL((await (await post('login')).json()).login)
   const result=await browser(url+'/callback',{method:'POST',headers:{origin:portal,host:'localhost:'+svc.webPort},
     body:new URLSearchParams({code:login.searchParams.get('code'),tempToken:'temporary-test'})})
-  assert.equal(result.status,303)
+  assert.equal(result.status,200)
+  assert.equal(result.headers.location,undefined)
+  assert.ok(!result.body.includes('temporary-test'))
   await post('inspect',{index:1})
   const st=await afterForeground(post)
   assert.equal(st.state,'teams')
@@ -396,4 +403,36 @@ test('一个团队用同一把私钥为三种目标准备材料，切换后复�
     assert.equal(result.profile,i<=3?'created':'reused')
   }
   assert.deepEqual([certCount,regCount,profileCount],[1,1,3])
+})
+
+test('华为 POST 回调直接交付页面，localhost 新标签页可接续且不能重放或跨站夺取',async t=>{
+  const ctrl=new AbortController(),events=[]
+  t.after(()=>ctrl.abort())
+  let logins=0
+  const svc=await startService({home:await home(t),port:0,signal:ctrl.signal,notify:e=>events.push(e),
+    makeCloud:()=>({login:async()=>{logins++;return [{index:0,label:'private-team',personal:true}]},close(){}})})
+  const origin='http://127.0.0.1:'+svc.webPort, alias='localhost:'+svc.webPort
+  const tab='a'.repeat(64),next='b'.repeat(64)
+  const call=(path,key,body={},host=alias,from='http://'+host)=>browser(origin+'/'+path,{method:'POST',
+    headers:{host,origin:from,'content-type':'application/json','x-amcl-page':key},body:JSON.stringify(body)})
+  const login=new URL((await call('login',tab,{},new URL(origin).host)).json().login)
+  const page=await browser(origin+'/callback',{method:'POST',headers:{origin:portal,host:alias},
+    body:new URLSearchParams({code:login.searchParams.get('code'),tempToken:'for-this-test-only'})})
+  assert.equal(page.status,200)
+  assert.equal(page.headers['cache-control'],'no-store')
+  assert.equal(page.headers.location,undefined)
+  for(const s of ['for-this-test-only','private-team',tab,login.searchParams.get('code')])assert.ok(!page.body.includes(s))
+  const ticket=/let resumeTicket='([a-f0-9]{64})'/.exec(page.body)[1]
+  assert.equal((await call('status',next)).status,403)
+  assert.equal((await call('resume',next,{ticket},alias,'https://example.org')).status,403)
+  assert.equal((await call('resume',next,{ticket},new URL(origin).host)).status,403)
+  assert.equal((await call('resume',next,{ticket:'c'.repeat(64)})).status,403)
+  assert.equal((await call('resume',next,{ticket})).json().state,'teams')
+  assert.equal((await call('resume',next,{ticket})).status,403)
+  assert.equal((await call('status',tab,{},new URL(origin).host)).status,403)
+  assert.equal((await call('status',next)).json().state,'teams')
+  assert.equal(logins,1)
+  assert.ok(events.some(e=>e.state==='callback-resumed'))
+  assert.ok(!JSON.stringify(events).includes(ticket))
+  await call('close',next)
 })
