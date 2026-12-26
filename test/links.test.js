@@ -125,3 +125,26 @@ test('本机托管按团队复用，旧口令库不动，错误备份在云端�
   assert.deepEqual(await readdir(home),['haplink-private'])
   await assert.rejects(mobileKey({file:'eA==',password:randomUUID(),keyPassword:''}),/import-key/)
 })
+test('分段读取在中断位置续传，并核对每段范围、写入顺序和最终摘要',async t=>{
+  const root=await temp(t)
+  const input=Buffer.alloc(6*1024*1024+37)
+  for(let i=0;i<input.length;i+=4096)input[i]=i/4096%251
+  const ref={size:input.length,sha256:sha(input),url:item.browser_download_url}
+  let cut=false
+  const ranges=[]
+  const fetcher=async(_,signal,api,{start,end})=>{
+    ranges.push(start)
+    return {statusCode:206,headers:{'content-range':'bytes '+start+'-'+end+'/'+input.length},async *[Symbol.asyncIterator](){
+      if(!start&&!cut){cut=true;yield input.subarray(0,8888);throw Error('socket closed')}
+      yield input.subarray(start,end+1)
+    }}
+  }
+  const dest=join(root,'ranged')
+  await fetchPinned(ref,dest,signal(),fetcher)
+  assert.ok(ranges.includes(8888))
+  assert.equal(sha(await readFile(dest)),ref.sha256)
+  await assert.rejects(fetchPinned(ref,join(root,'conflict'),signal(),async()=>({statusCode:206,headers:{}})),/link-range/)
+  await fetchPinned(ref,join(root,'sequential'),signal(),async(_url,_sig,_api,range)=>range?{statusCode:200}:[input])
+  assert.equal(sha(await readFile(join(root,'sequential'))),ref.sha256)
+  assert.deepEqual((await readdir(root)).sort(),['ranged','sequential'])
+})
