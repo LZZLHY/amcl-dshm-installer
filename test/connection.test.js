@@ -49,11 +49,24 @@ test('只在等待调试信任时接受一次手动重连，复用已确认的�
   assert.equal(connectionReady(signal,port+1,bundle),false)
   assert.equal(await read(log),'26')
   assert.deepEqual(stats,{sockets:2,commands:2})
+  assert.equal(events.indexOf('connection-preparing'),0)
+  assert.equal(events.filter(v=>v==='connection-preparing').length,1)
   assert.equal(events.filter(v=>v==='authorized').length,1)
   assert.ok(events.includes('reconnecting')&&events.includes('connection-reused'))
   assert.equal(reconnect(signal),false)
   await closeConnection(signal)
   assert.equal(connectionReady(signal,port,bundle),false)
+})
+test('已监听但没有调试握手的本机端口会及时关闭，不能发设备命令',async t=>{
+  const server=createServer(socket=>socket.resume())
+  server.listen(0,'127.0.0.1');await once(server,'listening')
+  t.after(()=>server.close())
+  const stages=[]
+  const signal=AbortSignal.timeout(21000)
+  await assert.rejects(withPackage(server.address().port,signal,async x=>stages.push(x),'com.example.silent',null,
+    async()=>assert.fail('no device operation permitted')),/connection-silent/)
+  assert.deepEqual(stages,['connection-preparing','socket'])
+  assert.equal(reconnect(signal),false)
 })
 test('系统拒绝信任后立即停止，不发命令、不重弹',async t=>{
   const {read,stats,signal}=await daemon(t,['FAIL'])
