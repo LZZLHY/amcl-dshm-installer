@@ -113,6 +113,12 @@ test('会话只认用户选择的编号、修订号和摘要，多选不能申�
   for(const port of [5,65536,svc.webPort,'12345'])assert.notEqual((await post('port',{port,revision:initial.rev})).status,200)
   const configured=await post('port',{port:23456,revision:initial.rev})
   assert.equal(configured.debugPort,23456);assert.ok(configured.wireless)
+  assert.equal(configured.shareConnection,false)
+  assert.equal((await post('port',{port:23456,revision:configured.rev,shareConnection:true})).status,400)
+  const on=await post('port',{port:23456,revision:configured.rev,shareConnection:true,confirm:true})
+  assert.equal(on.shareConnection,true)
+  const off=await post('port',{port:23456,revision:on.rev,shareConnection:false})
+  assert.equal(off.shareConnection,false)
   assert.notEqual((await post('port',{port:23455,revision:initial.rev})).status,200)
   assert.equal(calls,0)
   for(const changed of [false,true]){

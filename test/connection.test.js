@@ -68,6 +68,31 @@ test('已监听但没有调试握手的本机端口会及时关闭，不能发�
   assert.deepEqual(stages,['connection-preparing','socket'])
   assert.equal(reconnect(signal),false)
 })
+test('连续处理需显式开启，跨应用时重置许可，旧回调失效',async t=>{
+  const {stats,signal,port,bundle}=await daemon(t,['SUCCESS','SUCCESS'])
+  const events=[]
+  const log=async name=>events.push(name)
+  let saved
+  await withPackage(port,signal,log,bundle,null,async call=>{saved=call;assert.equal(await call('sdk'),'26')})
+  await assert.rejects(saved('sdk'),/outbound/)
+  const other='org.example.other'
+  assert.equal(connectionReady(signal,port,other),false)
+  assert.equal(connectionReady(signal,port,other,true),true)
+  assert.equal(connectionReady(AbortSignal.timeout(3000),port,other,true),false)
+  await withPackage(port,signal,log,other,null,async call=>{
+    await assert.rejects(saved('sdk'),/outbound/)
+    await assert.rejects(call('update'),/outbound/)
+    assert.equal(await call('sdk'),'26')
+  },true)
+  assert.equal(stats.sockets,1)
+  assert.equal(events.filter(k=>k==='connection-reused').length,1)
+  assert.equal(connectionReady(signal,port,bundle),false)
+  await withPackage(port,signal,log,bundle,null,async call=>assert.equal(await call('sdk'),'26'))
+  assert.equal(stats.sockets,2)
+  assert.equal(stats.commands,3)
+  await closeConnection(signal)
+  assert.equal(connectionReady(signal,port,bundle,true),false)
+})
 test('系统拒绝信任后立即停止，不发命令、不重弹',async t=>{
   const {read,stats,signal}=await daemon(t,['FAIL'])
   await assert.rejects(read(async()=>{}),e=>e.code==='HDC_AUTH_FAILED')
