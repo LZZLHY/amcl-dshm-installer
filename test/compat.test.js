@@ -5,7 +5,7 @@ import {mkdtemp,rm,readdir} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {compatibility,existingIdentity} from '../lib/link/compat.js'
-import {compatibleStore,managedStore} from '../lib/link/account.js'
+import {compatibleStore,managedStore,plannedProfile} from '../lib/link/account.js'
 import {signerFor} from '../lib/link/delivery.js'
 import {openLocalPage} from '../lib/p4/entry.js'
 
@@ -45,6 +45,33 @@ test('公开调试模板只在当前授权会话使用，不进入用户私钥�
   assert.deepEqual(await readdir(home),['haplink-debug-'+pair.fingerprint])
   await assert.rejects(compatibleStore(home,'user','team',{...pair,sharedDebug:false}),/cert-choice/)
 })
+test('签名前预告应用授权的新增、复用和待核实状态，按证书、ACL 和设备隔离',async t=>{
+  const {amclTarget}=await import('../lib/hap/archive.js')
+  const home=await mkdtemp(join(tmpdir(),'haplink-review-'));t.after(()=>rm(home,{recursive:true,force:true}))
+  const match={fingerprint:'a'.repeat(64),sharedDebug:true,certId:'123',privateKey:randomUUID()}
+  const team={uid:'usr',team:'test'}
+  const review=(device='d',target=amclTarget)=>plannedProfile(home,team,null,match,device,target)
+  assert.equal(await review(),'create')
+  assert.deepEqual(await readdir(home),[])
+  const store=await compatibleStore(home,team.uid,team.team,match)
+  const h=await store.unlock(null,true)
+  try{
+    Object.assign(h.draft,{deviceId:'d',profile:'fixture',expires:Date.now()/1000+300})
+    await h.save(h.draft)
+    assert.equal(await review(),'reuse')
+    assert.equal(await review('other'),'create')
+    assert.equal(await review('d',{...amclTarget,acl:[]}),'create')
+    assert.equal(await review('d',{...amclTarget,bundle:'org.example.second'}),'create')
+    delete h.draft.profile
+    h.draft.source='reference'
+    await h.save(h.draft)
+    assert.equal(await review(),'retrieve')
+    h.draft.profilePending=true
+    await h.save(h.draft)
+    assert.equal(await review(),'pending')
+  }finally{h.close()}
+})
+
 test('只允许一次受管的本机页面导航，不接收外部登录或读取请求',async()=>{
   const signal=new AbortController().signal,agent={},toolStep={},seen=[]
   const ctx={tools:{async execute(input){
