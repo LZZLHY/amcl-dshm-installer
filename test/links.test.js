@@ -4,7 +4,7 @@ import { mkdtemp,writeFile,mkdir,rm,readdir,readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { source,resolveRelease,fetchPinned,compare,history,updates } from '../lib/link/source.js'
+import { source,resolveRelease,fetchPinned,compare,history,updates,saveInstall,requireReview } from '../lib/link/source.js'
 import { sha,makeDraft } from '../lib/p4/pki.js'
 import { deliver,installed,checkUpgrade,reconcile } from '../lib/link/delivery.js'
 import { managedStore,activeStore,mobileKey } from '../lib/link/account.js'
@@ -48,6 +48,20 @@ test('坏摘要与截断下载不留下半包，不覆盖同名文件',async t=>
   await save('hello')
   await assert.rejects(save('hello'),/link-exists/)
   assert.equal(await readFile(path,'utf8'),'hello')
+})
+test('撤回简化确认只改本机偏好，记录更新或来源不符时拒绝写入',async t=>{
+  const home=await temp(t)
+  await saveInstall(home,target,{appIdHash:'tested',allowUpdates:true,approvedProfile:sha('profile')})
+  const [before]=await updates(home,signal(),async()=>release)
+  assert.equal(before.allowUpdates,true)
+  await assert.rejects(requireReview(home,{...before,version:'old'}),/install-changed/)
+  await assert.rejects(requireReview(home,{...before,repo:repo+'-other'}),/install-changed/)
+  await requireReview(home,before)
+  const [after]=await history(home)
+  assert.equal(after.allowUpdates,false)
+  assert.equal(after.approvedProfile,undefined)
+  assert.equal(after.bundle,target.bundle);assert.equal(after.appIdHash,'tested')
+  await assert.rejects(requireReview(home,before),/install-changed/)
 })
 test('只允许原包、同源、同签且更高版本进入更新，披露新增权限',()=>{
   const prior={...target,repo,code:9,permissions:[],appIdHash:'expected'}

@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto'
 import {setTimeout as sleep} from 'node:timers/promises'
 import {createFeed,summarize} from '../lib/agent/feed.js'
 import {installAgentTools,present} from '../lib/agent/tools.js'
-import {registerSkill,skill} from '../lib/agent/skill.js'
+import {registerSkill,skill,checkAssistant} from '../lib/agent/skill.js'
 import {savedPort,preferredAsset,allowedUpdate} from '../lib/agent/policy.js'
 
 const target={bundle:'org.example.test',version:'2.0',code:2,source:{repo:'https://github.com/example/test',tag:'v2'},
@@ -32,6 +32,18 @@ test('技能运行时注册体与备用工具内容一致，旧宿主可退回�
   assert.equal(status(),'verified')
   assert.equal(registered.content,skill.content)
   assert.ok(registered.invocation.modelInvocable)
+})
+test('对话目录和模型可调用标记独立验证，未建立调用上下文时不给出工具成功的结论',async()=>{
+  let item
+  const registration=registerSkill({skills:{
+    register(s){item=s},get:async()=>item,snapshot:async()=>({skills:[item]})
+  }})
+  await sleep(0)
+  const context={tools:{execute:async()=>{throw Object.assign(Error('context'),{code:'TOOL_REGISTRY_UNAVAILABLE'})}}}
+  const v=await checkAssistant(context,registration,AbortSignal.timeout(500))
+  assert.equal(v.registry,'verified');assert.equal(v.modelCatalog,true);assert.equal(v.tool,'not-active')
+  item={...item,invocation:{modelInvocable:false,userInvocable:true}}
+  assert.equal(await registration.available(AbortSignal.timeout(500)),false)
 })
 test('附件不唯一时仅选唯一明确未签名且适合手机的附件，不能猜测两个候选',()=>{
   const get=names=>preferredAsset(names.map(name=>({name})))
@@ -125,6 +137,23 @@ test('模型重复发起返回同一任务，跨对话不能读取、取消或�
   assert.equal(m.calls.length,1)
   assert.equal((await m.tools.get('haplink_guide').execute({})).text,skill.content)
 })
+test('导航工具先结束、网页稍后报到时，不重复提示链接或重开授权',async t=>{
+  const ctx={tools:{register(tool){ctx[tool.name]=tool}}}
+  const ctrl=new AbortController();t.after(()=>ctrl.abort())
+  let service,opens=0
+  installAgentTools(ctx,{signal:ctrl.signal,active:()=>service,portFor:async()=>3456,
+    async start(port,url,feed){
+      feed.publish({state:'agent-login',targets:[target]})
+      return service={pageClaimed:false,webPort:31561}
+    },
+    async open(){opens++;setTimeout(()=>service.pageClaimed=true,120);return false}})
+  const exec={agent:{session:{id:'same'}},signal:ctrl.signal}
+  const r=JSON.parse((await ctx.haplink_run.execute({url:'AMCL',intent:'sign'},exec)).text)
+  assert.equal(r.page,'active')
+  assert.equal(r.pageUrl,undefined)
+  assert.equal(opens,1)
+})
+
 test('普通等待发现 DSHM 新保存的端口就接续，不要求用户发端口或回复已点',async t=>{
   const m=mock(t,{state:'agent-port',targets:[target]})
   const r=await m.run('run',{url:'AMCL',intent:'install'})

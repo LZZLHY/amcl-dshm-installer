@@ -188,6 +188,17 @@ test('只签名可直接复核已有副本，零端口、零登录、零系统�
   assert.deepEqual(app.opened,[])
   assert(!app.events.includes('installing'))
 })
+test('未签过的仅导出请求先进入官方登录，不论是否已缓存端口都不提前要求信任',async t=>{
+  for(const port of [0,38482]){
+    const app=await guidedFixture(t,{port,phone:()=>assert.fail('no HDC before checking registered devices')})
+    const r=await app.run('sign')
+    assert.equal(r.attention.kind,'login')
+    assert.equal(r.page,'open_link')
+    assert.equal(app.opened.length,1)
+    assert(!app.events.includes('authorization'))
+    await app.follow(r,{action:'cancel'})
+  }
+})
 test('多附件由本轮确认的索引接续，旧游标不得选中其他文件',async t=>{
   const app=await guidedFixture(t,{assets:['a.hap','b.hap'],phone:()=>assert.fail('no HDC')})
   const result=await app.run('inspect')
