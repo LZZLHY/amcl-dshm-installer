@@ -1,7 +1,7 @@
 {
   "name": "dsh-haplink",
   "displayName": "HapLink 快签",
-  "version": "0.6.3",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "main": "lib/index.js",
@@ -12,10 +12,11 @@
   },
   "files": [
     "lib",
+    "skills",
     "README.md",
     "cordis.patch.yml"
   ],
-  "description": "HapLink 快签 · 从 GitHub 下载应用，在手机上签名、安装及检查更新。",
+  "description": "HapLink 快签 · DeepSeek 自动核对、签名和安装鸿蒙 HAP，内置操作技能与分步提醒。",
   "scripts": {
     "test": "node --test"
   },

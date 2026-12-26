@@ -17,7 +17,8 @@ test('同版本 Harness 工具注册，不依赖设备与登录',async t=>{
   t.after(()=>{if(prev!==undefined)process.env.DSHM_PUBLIC_DOWNLOAD=prev})
   const tools=[]
   apply({tools:{register(tool){tools.push(tool)}},subprocess:{spawn(){throw Error('no guest')}}})
-  assert.equal(tools.length,3)
+  assert.equal(tools.length,6)
+  assert.deepEqual(tools.slice(3).map(t=>t.name),['haplink_guide','haplink_run','haplink_follow'])
   assert.equal(tools[2].name,'haplink_updates')
   assert.equal(tools[1].name,'haplink_open')
   assert.equal(tools[0].name,'haplink_status')

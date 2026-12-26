@@ -8,6 +8,8 @@ import {crc32,deflateRawSync} from 'node:zlib'
 import {sameRelease,inspectHap,JIT} from '../lib/hap/archive.js'
 import {frame,parseResults,seal} from '../lib/hap/worker.js'
 import {startService} from '../lib/p4/service.js'
+import {createFeed} from '../lib/agent/feed.js'
+import {installAgentTools} from '../lib/agent/tools.js'
 
 const http=createRequire(import.meta.url)('node:http')
 function zip(entries,signature=false){
@@ -142,6 +144,113 @@ test('会话只认用户选择的编号、修订号和摘要，多选不能申�
   assert.ok(!JSON.stringify(events).includes('org.example.other'))
   await post('close')
 })
+async function guidedFixture(t,{phone,assets=['demo-unsigned.hap'],port=4844,copy=false,closed,installer}={}){
+  const root=await temp(t),dir=join(root,'HAP-Lab')
+  await mkdir(dir)
+  const file=join(dir,'one.hap')
+  await writeFile(file,sample())
+  const target={...await inspectHap(file),name:'one.hap',source:{repo:'https://github.com/sample/test',tag:'1.0'}}
+  if(copy)await writeFile(join(dir,target.bundle+'-abcdee01-signed.hap'),sample({signed:true}))
+  const tools=new Map(),events=[],opened=[],context={tools:{register(d){tools.set(d.name,d)}}}
+  const ctrl=new AbortController();t.after(()=>ctrl.abort())
+  const exec={agent:{session:{id:'trial'}},signal:ctrl.signal}
+  let server
+  const automatic=installAgentTools(context,{active:()=>server,portFor:()=>port,signal:ctrl.signal,
+    open:async(_ctx,url)=>{opened.push(url);return false},
+    start:async(p,link,assistant)=>{
+      server=await startService({home:root,port:p,base:root,initialLink:link,signal:ctrl.signal,
+        notify:v=>events.push(v.state),assistant,phone,installer,
+        onEnd:()=>{closed?.();server=null},
+        resolveSource:async()=>assets.map(name=>({name,tag:'v1',size:target.bytes})),fetchTarget:async()=>target,
+        loadCopy:async()=>({row:{output:'test-copy',profile:'a'.repeat(64)},appIdHash:'test',input:target.sha256}),
+        validateProfile:async()=>{},makeCloud:()=>({close(){}}),worker:async()=>assert.fail('signing not requested')})
+      return server
+    }})
+  const run=async(intent='install')=>JSON.parse((await tools.get('haplink_run').execute({url:'sample/test',intent},exec)).text)
+  const follow=async(r,args={})=>JSON.parse((await tools.get('haplink_follow').execute({taskId:r.taskId,cursor:r.cursor,seconds:1,...args},exec)).text)
+  return {run,follow,events,opened,server:()=>server,state:()=>automatic.view(exec),target}
+}
+test('助手只查包不打开网页、不接触调试端口、不申请材料',async t=>{
+  const app=await guidedFixture(t,{phone:()=>assert.fail('no HDC')})
+  const result=await app.run('inspect')
+  assert.equal(result.outcome,'inspected')
+  assert.equal(result.sha256,app.target.sha256)
+  assert.equal(result.app.bundle,app.target.bundle)
+  assert.equal(result.next,'stop')
+  assert.deepEqual(app.opened,[])
+  assert.equal(app.events.includes('signing'),false)
+})
+test('只签名可直接复核已有副本，零端口、零登录、零系统安装',async t=>{
+  const app=await guidedFixture(t,{port:0,copy:true,phone:()=>assert.fail('no HDC')})
+  const result=await app.run('sign')
+  assert.equal(result.outcome,'signed')
+  assert.equal(result.resumed,true)
+  assert.deepEqual(app.opened,[])
+  assert(!app.events.includes('installing'))
+})
+test('多附件由本轮确认的索引接续，旧游标不得选中其他文件',async t=>{
+  const app=await guidedFixture(t,{assets:['a.hap','b.hap'],phone:()=>assert.fail('no HDC')})
+  const result=await app.run('inspect')
+  assert.deepEqual(result.assets.map(a=>a.index),[0,1])
+  assert.equal((await app.follow(result,{action:'select_asset',index:50})).next,'choose_asset')
+  const ready=await app.follow(result,{action:'select_asset',index:1})
+  assert.equal(ready.outcome,'inspected')
+  assert.equal((await app.follow(result,{action:'select_asset',index:0})).outcome,'inspected')
+  assert.equal(app.events.filter(e=>e==='downloading').length,1)
+})
+test('助手按回执接续，用户确认信任后自动识别同版，不重复请求登录、读取设备标识或安装',async t=>{
+  let accept
+  const gate=new Promise(resolve=>{accept=resolve})
+  const requested=[]
+  const app=await guidedFixture(t,{phone:async(_p,_signal,report,bundle,file,act)=>{
+    await report('authorization');await report('trust-pending');await gate;await report('authorized')
+    return act(async command=>{
+      requested.push(command)
+      if(command==='sdk')return '26'
+      assert.equal(command,'inspect')
+      return bundle+':\n'+JSON.stringify({name:bundle,versionCode:8,versionName:'2.0',appId:bundle+'_public',installTime:1,updateTime:2})
+    })
+  }})
+  let r=await app.run()
+  assert.equal(r.attention.kind,'trust')
+  assert.equal(r.attention.announce,true)
+  assert.equal((await app.follow(r,{action:'status'})).attention.announce,false)
+  accept()
+  for(let i=0;i<4&&r.next!=='stop';i++)r=await app.follow(r)
+  assert.equal(r.outcome,'current')
+  assert.equal(r.deviceVerified,true)
+  assert.equal(r.signatureChecked,false)
+  assert.deepEqual(requested,['sdk','inspect'])
+  assert(!app.events.includes('waiting'));assert(!app.opened.length)
+})
+test('安装时没有已存端口才提醒，授权拒绝即停止，不自动再弹',async t=>{
+  let count=0
+  const app=await guidedFixture(t,{port:0,phone:async()=>{count++;throw Error('HDC_AUTH_FAILED')}})
+  const r=await app.run()
+  assert.equal(r.next,'refresh_port')
+  assert.equal(count,0)
+  const final=await app.follow(r,{action:'refresh_port',port:41234})
+  assert.equal(final.outcome,'denied');assert.equal(final.next,'stop')
+  assert.equal((await app.follow(r,{action:'reconnect'})).outcome,'denied')
+  assert.equal(count,1)
+})
+test('新安装的签名副本停在本机确认页，模型没有确认安装入口',async t=>{
+  let issued=0
+  const app=await guidedFixture(t,{copy:true,phone:async(_p,_s,_r,_b,_f,fn)=>fn(async name=>{
+    if(name==='sdk')return '26'
+    if(name==='udid')return 'F'.repeat(64)
+    if(name==='inspect')return 'error: failed to get information and the parameters may be wrong.'
+    assert.fail('no write')
+  }),installer:async()=>{issued++;assert.fail('unexpected installer')}})
+  const result=await app.run()
+  assert.equal(result.attention.kind,'copy')
+  assert.match(result.pageUrl,/^http:\/\/127\.0\.0\.1:\d+\/$/)
+  assert.equal(issued,0)
+  assert.equal(app.opened.length,1)
+  assert.equal((await app.follow(result,{action:'cancel'})).outcome,'cancelled')
+  assert.equal(issued,0)
+})
+
 test('二进制回读只接受预期长度的规范 Base64，拒绝截断、插入文本与超长片段',()=>{
   for(const n of [1,2,3,512,393216]){
     const input=Buffer.alloc(n,169)
