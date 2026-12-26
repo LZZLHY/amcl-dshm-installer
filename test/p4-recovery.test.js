@@ -21,7 +21,7 @@ function mockApi(action){
  })
 }
 async function auth(fn){const api=mockApi(fn);await api.login({temporary:secret(),site:'CN'});api.select(0);return api}
-test('设备分页精确查重，新增请求仅绑定本机和调试类型，Profile 强制为 AMCL',async()=>{
+test('设备分页精确查重，新增请求仅绑定本机和调试类型，未指定目标时保留 AMCL 快捷入口',async()=>{
  let pages=0,adds=0
  const api=await auth((u,o)=>{
    if(u.pathname.endsWith('/device/list')){
@@ -39,6 +39,15 @@ test('设备分页精确查重，新增请求仅绑定本机和调试类型，Pr
  await api.register(number,'AMCL_test')
  assert.equal(adds,1)
  assert.equal(await api.createProfile('70','888'),'object')
+})
+test('普通应用使用原证书与已登记设备，不继承 AMCL 的 JIT',async()=>{
+ const target={bundle:'com.example.plain',acl:[]}
+ const api=await auth((u,o)=>{
+   assert.ok(u.pathname.endsWith('/ide/test/provision/add'))
+   assert.deepEqual(o.body,{certList:['70'],deviceList:['888'],packageName:target.bundle,provisionName:target.bundle,aclPermissionList:[]})
+   return {provisionInfo:{provisionObjectId:'generic'}}
+ })
+ assert.equal(await api.createProfile('70','888',target),'generic')
 })
 test('CDN 不带认证头；摘要不符合时拒绝',async()=>{
  const api=await auth((u,o)=>{
@@ -58,7 +67,7 @@ test('证书新增响应丢失，关闭后重新授权不会重复申请',async 
  for(const why of [/network/,/check-cert/]){
    const flow=preparation({home:dir,cloud:fake,signal:AbortSignal.timeout(5000),progress:()=>{}})
    await flow.inspect(0,async()=>number)
-   await assert.rejects(flow.submit(pwd,true),why)
+   await assert.rejects(flow.submit(pwd,true,false,-1,null,true),why)
    flow.clear()
  }
  assert.equal(attempts,1)

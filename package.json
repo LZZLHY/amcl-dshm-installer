@@ -1,6 +1,6 @@
 {
   "name": "dsh-amcl-lab",
-  "version": "0.2.5",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "main": "lib/index.js",
@@ -14,7 +14,7 @@
     "README.md",
     "cordis.patch.yml"
   ],
-  "description": "AMCL 初次调试材料准备。仅在机主确认后申请证书、注册本机和申请调试 Profile，不安装应用。",
+  "description": "HAP 签名实验室 · 选择单模块应用包，核对权限，按包准备调试 Profile 并在本机签名验签。",
   "scripts": {
     "test": "node --test"
   },

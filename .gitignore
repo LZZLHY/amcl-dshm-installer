@@ -1,4 +1,7 @@
 node_modules/
+native/target/
+hap-lab-arm64
+*.exe
 *.hap
 *.p12
 *.p7b

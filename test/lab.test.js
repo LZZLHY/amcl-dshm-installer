@@ -4,7 +4,7 @@ import { mkdtemp, writeFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply } from '../lib/index.js'
-import { selftest, checkFile, details } from '../lib/guest.js'
+import { selftest, checkFile, pins } from '../lib/guest.js'
 
 async function temporary(t) {
   const dir=await mkdtemp(join(tmpdir(),'lab-'))
@@ -50,5 +50,8 @@ test('没有手动准备的夹具不启动 Linux，错误摘要直接拒绝',asy
   const p=join(dir,'test')
   await writeFile(p,'different')
   await assert.rejects(checkFile(p,'0'.repeat(64)),/input-sha256/)
-  assert.deepEqual(details('noise\nAMCL_TEMP_CLOSED\nother'),['AMCL_TEMP_CLOSED'])
+  assert.deepEqual(Object.keys(pins),['hap-lab-arm64'])
+  await writeFile(join(dir,'enable.txt'),'P1-P2 offline activation requested for this test device. No installation.')
+  await selftest({subprocess:{spawn(){called=true}}},dir,AbortSignal.timeout(1000),()=>{})
+  assert.equal(called,false)
 })

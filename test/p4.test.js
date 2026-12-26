@@ -103,7 +103,7 @@ async function synthetic(draft){
   async function sign({bundle=app,device=testDevice,acl=jit,expires=Math.floor(Date.now()/1000)+2400}={}){
     const bytes=Buffer.from(JSON.stringify({type:'debug',
       'bundle-info':{'development-certificate':pem,'bundle-name':bundle},
-      'debug-info':{'device-ids':[device]},acls:{'allowed-acls':[acl]},
+      'debug-info':{'device-ids':[device]},acls:{'allowed-acls':acl?[acl]:[]},
       validity:{'not-before':Math.floor(Date.now()/1000)-10,'not-after':expires}}))
     const cms=new pki.SignedData({version:1,certificates:[cert],
       encapContentInfo:new pki.EncapsulatedContentInfo({eContentType:'1.2.840.113549.1.7.1',
@@ -143,7 +143,7 @@ test('经过本人确认才新增。重启后复用三份材料，不重复写�
     assert.equal(preview.existing,!!i)
     await assert.rejects(plan.submit(pass,false))
     assert.equal(adds,i?3:0)
-    const r=await plan.submit(pass,true)
+    const r=await plan.submit(pass,true,false,-1,null,!i)
     assert.equal(r.profile,i?'reused':'created')
     assert.equal(adds,3)
     await assert.rejects(plan.submit(pass,true))
@@ -247,7 +247,7 @@ test('证书额度拒绝后仅显式恢复，沿用原密钥和请求，未知�
   for(const [explicit,reason,count] of [[false,/205389872/,1],[false,/205389872/,1],[true,/network/,2],[true,/check-cert/,2]]){
     const plan=preparation({home:dir,cloud,signal:AbortSignal.timeout(4000),progress:()=>{}})
     await plan.inspect(0,async()=>testDevice)
-    await assert.rejects(plan.submit(password,true,explicit),reason)
+    await assert.rejects(plan.submit(password,true,explicit,-1,null,true),reason)
     assert.equal(attempts,count)
   }
 })
@@ -264,7 +264,7 @@ test('旧版已有草稿需经限额确认才能续交，若云端已签发则�
     list=String(reason).includes('certificate-found')?[{id:'1',certName:seed.alias,certObjectId:'cer'}]:[]
     const m=preparation({home:dir,cloud,signal:AbortSignal.timeout(5000),progress:()=>{}})
     await m.inspect(0,async()=>testDevice)
-    await assert.rejects(m.submit(password,true,explicit),reason)
+    await assert.rejects(m.submit(password,true,explicit,-1,null,true),reason)
   }
   assert.equal(count,1)
 })
@@ -354,4 +354,46 @@ test('已登记设备模式仅接受成员列表精确选项。页面和事件�
   assert.equal((await post('status')).json().only,true)
   assert.equal(queries,1)
   await post('close')
+})
+
+test('一个团队用同一把私钥为三种目标准备材料，切换后复验复用，首次创建必须额外同意',async t=>{
+  const {targetFor,amclTarget}=await import('../lib/hap/archive.js')
+  const dir=await home(t),pass=randomUUID()
+  const ordinary=targetFor('com.example.normal',['ohos.permission.INTERNET'])
+  const next=targetFor('com.example.another')
+  const map=new Map()
+  let issued,device='',cer,certCount=0,regCount=0,profileCount=0
+  const cloud={select:()=>({uid:'u',team:'t'}),certificates:async()=>cer?[cer]:[],
+    device:async()=>device,register:async()=>{device='123';regCount++},
+    createCert:async draft=>{certCount++;issued=await synthetic(draft);cer={id:'7',certName:draft.alias,certObjectId:'cer'}},
+    material:async id=>id==='cer'?issued.der:map.get(id),
+    createProfile:async (c,d,target)=>{
+      assert.equal(c,'7');assert.equal(d,'123')
+      const id='profile'+(++profileCount)
+      map.set(id,await issued.sign({bundle:target.bundle,acl:target.acl[0]||null}))
+      return id
+    }}
+  let key
+  for(const [i,target] of [ordinary,ordinary,amclTarget,next,ordinary,amclTarget,next].entries()){
+    const plan=preparation({home:dir,cloud,signal:AbortSignal.timeout(8000),target,progress:()=>{}})
+    await plan.inspect(0,async()=>testDevice)
+    if(!i){
+      await assert.rejects(plan.submit(pass,true),/cert-confirm/)
+      assert.equal(certCount,0);continue
+    }
+    const result=await plan.submit(pass,true,false,-1,async identity=>{
+      key??=identity.pkcs8
+      assert.ok(key===identity.pkcs8)
+      const bytes=Buffer.from(identity.profile,'base64')
+      const leaf=new X509Certificate(issued.der)
+      await checkProfile(bytes,leaf,testDevice,target)
+      await assert.rejects(checkProfile(bytes,leaf,testDevice,target===ordinary?amclTarget:ordinary),/profile-package/)
+      return [{output:'result.hap'}]
+    },i===1)
+    assert.ok(!JSON.stringify(result).includes(key))
+    assert.equal(result.rows[0].output,'result.hap')
+    assert.equal(result.jit,target===amclTarget)
+    assert.equal(result.profile,i<=3?'created':'reused')
+  }
+  assert.deepEqual([certCount,regCount,profileCount],[1,1,3])
 })

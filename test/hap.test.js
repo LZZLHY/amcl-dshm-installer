@@ -1,0 +1,130 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtemp,rm,writeFile,mkdir} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {createRequire} from 'node:module'
+import {crc32,deflateRawSync} from 'node:zlib'
+import {inspectHap,JIT} from '../lib/hap/archive.js'
+import {parseResults,seal} from '../lib/hap/worker.js'
+import {startService} from '../lib/p4/service.js'
+
+const http=createRequire(import.meta.url)('node:http')
+function zip(entries,signature=false){
+  const local=[],central=[]
+  let offset=0
+  for(const [filename,text,compress] of entries){
+    const name=Buffer.from(filename)
+    const data=Buffer.from(text),content=compress?deflateRawSync(data):data
+    const header=Buffer.alloc(30),entry=Buffer.alloc(46)
+    header.writeUInt32LE(0x04034b50)
+    header.writeUInt16LE(20,4)
+    header.writeUInt16LE(compress?8:0,8)
+    header.writeUInt32LE(crc32(data),14)
+    header.writeUInt32LE(content.length,18)
+    header.writeUInt32LE(data.length,22)
+    header.writeUInt16LE(name.length,26)
+    entry.writeUInt32LE(0x02014b50)
+    header.copy(entry,6,4)
+    entry.writeUInt32LE(offset,42)
+    offset+=header.length+content.length+name.length
+    local.push(header,name,content)
+    central.push(entry,name)
+  }
+  if(signature){const body=Buffer.alloc(32);body.write('<hap sign block>',12);local.push(body);offset+=32}
+  const table=Buffer.concat(central),end=Buffer.alloc(22)
+  end.writeUInt32LE(0x06054b50)
+  end.writeUInt16LE(entries.length,8);end.writeUInt16LE(entries.length,10)
+  end.writeUInt32LE(table.length,12);end.writeUInt32LE(offset,16)
+  return Buffer.concat([...local,table,end])
+}
+function sample({bundle='org.example.other',declared=bundle,permissions=[],override={},extras=[],signed=false,duplicate=false}={}){
+  const body=JSON.stringify({app:{bundleName:bundle,versionCode:8,versionName:'2.0',minAPIVersion:6000021},
+    module:{type:'entry',name:'main',deviceTypes:['phone'],requestPermissions:permissions.map(name=>({name})),...override}})
+  const pack=JSON.stringify({summary:{app:{bundleName:declared,version:{code:8,name:'2.0'}},
+    modules:[{distro:{moduleType:'entry',moduleName:'main'}}]}})
+  return zip([['module.json',duplicate?body.replace('"app":','"app":null,"\\u0061pp":'):body,true],
+    ['pack.info',pack],...extras],signed)
+}
+async function temp(t){
+  const dir=await mkdtemp(join(tmpdir(),'haplab-'))
+  t.after(()=>rm(dir,{recursive:true,force:true}))
+  return dir
+}
+test('从两份内部清单核对包名和权限，不从文件名猜测身份',async t=>{
+  const path=join(await temp(t),'AMCL.hap')
+  await writeFile(path,sample({permissions:['ohos.permission.INTERNET']}))
+  const a=await inspectHap(path)
+  assert.equal(a.bundle,'org.example.other')
+  assert.equal(a.api,21);assert.deepEqual(a.acl,[])
+  await writeFile(path,sample({permissions:[JIT]}))
+  assert.deepEqual((await inspectHap(path)).acl,[JIT])
+  for(const [config,why] of [[{signed:true},/signed/],[{declared:'com.example.fake'},/identity/],
+    [{duplicate:true},/ambiguous/],[{extras:[['MODULE.JSON','{}']]},/ambiguous/],
+    [{extras:[['../bad','']]},/path/],[{extras:[['libs/x86_64/a.so','x']]},/abi/],
+    [{override:{dependencies:['lib']}},/split/],[{override:{type:'feature'}},/split/],
+    [{override:{deviceTypes:['wearable']}},/device/],[{permissions:['bad name']},/permission/]]){
+    await writeFile(path,sample(config))
+    await assert.rejects(inspectHap(path),why)
+  }
+  const bad=sample();bad[bad.indexOf(Buffer.from('"summary"'))]^=1
+  await writeFile(path,bad);await assert.rejects(inspectHap(path),/crc/)
+})
+test('会话只认用户选择的编号、修订号和摘要，多选不能申请材料或导出，拒绝替换原件',async t=>{
+  const base=await temp(t),dir=join(base,'HAP-Lab')
+  await mkdir(dir)
+  await writeFile(join(dir,'one.hap'),sample())
+  await writeFile(join(dir,'two.hap'),sample({bundle:'com.example.second',permissions:[JIT]}))
+  let calls=0
+  const ctrl=new AbortController(),events=[]
+  t.after(()=>ctrl.abort())
+  const svc=await startService({home:base,port:0,base,signal:ctrl.signal,notify:e=>events.push(e),
+    makeCloud:()=>({close(){}}),worker:async(_ctx,_base,targets,identity)=>{
+      calls++
+      assert.equal(identity,null);assert.deepEqual(targets.map(x=>x.acl),[[],[JIT]])
+      return [{certificate:'t',profile:'a'},{certificate:'t',profile:'b'}]
+    }})
+  const origin='http://127.0.0.1:'+svc.webPort
+  const post=(path,body={})=>new Promise((resolve,reject)=>{
+    const req=http.request(origin+'/'+path,{method:'POST',headers:{'content-type':'application/json',origin,'x-amcl-page':'a'.repeat(64)}},res=>{
+      let s='';res.on('data',b=>s+=b);res.on('end',()=>resolve({...JSON.parse(s),status:res.statusCode}))
+    });req.on('error',reject);req.end(JSON.stringify(body))
+  })
+  async function until(expected){
+    for(let i=0;i<100;i++){
+      const v=await post('status')
+      if(v.state===expected)return v
+      await new Promise(r=>setTimeout(r,10))
+    }
+    assert.fail(expected)
+  }
+  for(const changed of [false,true]){
+    await post('list')
+    const {rev,files}=await until('files')
+    assert.deepEqual(files,['one.hap','two.hap'])
+    assert.equal((await post('select',{revision:rev,indices:[0,0]})).status,400)
+    await post('select',{revision:rev,indices:[0,1]})
+    const v=await until('selected')
+    assert.equal((await post('login',{revision:v.rev})).status,409)
+    assert.equal((await post('export',{revision:v.rev,confirm:true})).status,400)
+    assert.equal((await post('offline',{revision:rev,confirm:true})).status,409)
+    if(changed)await writeFile(join(dir,'one.hap'),sample({bundle:'com.example.replaced'}))
+    await post('offline',{revision:v.rev,confirm:true})
+    if(changed)assert.equal((await until('failed')).error,'hap-changed')
+    else assert.equal((await until('checked')).rows.length,2)
+  }
+  assert.equal(calls,1)
+  const event=events.find(x=>x.state==='checked')
+  assert.deepEqual([event.count,event.certificates,event.profiles],[2,1,2])
+  assert.ok(!JSON.stringify(events).includes('org.example.other'))
+  await post('close')
+})
+test('缺少清理标记、证书不一致或 Profile 重复不能报告成功',()=>{
+  const h=n=>String(n).repeat(64)
+  const raw='HAP_OK 0 3 '+h(1)+' '+h(2)+' '+h(3)+'\nHAP_OK 1 4 '+h(4)+' '+h(2)+' '+h(5)+'\nHAP_CLOSED'
+  assert.equal(parseResults(raw,2).length,2)
+  for(const bad of [raw.replace(h(2),h(7)),raw.replace(h(3),h(5)),raw.replace('HAP_CLOSED',''),raw.replace('OK 1','OK 3')]){
+    assert.throws(()=>parseResults(bad,2),/hap-result/)
+  }
+  assert.throws(()=>seal('not-a-key',{},h(0)),/transport/)
+})
