@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createRequire} from 'node:module'
 import {crc32,deflateRawSync} from 'node:zlib'
-import {inspectHap,JIT} from '../lib/hap/archive.js'
+import {sameRelease,inspectHap,JIT} from '../lib/hap/archive.js'
 import {frame,parseResults,seal} from '../lib/hap/worker.js'
 import {startService} from '../lib/p4/service.js'
 
@@ -70,6 +70,17 @@ test('从两份内部清单核对包名和权限，不从文件名猜测身份',
   const bad=sample();bad[bad.indexOf(Buffer.from('"summary"'))]^=1
   await writeFile(path,bad);await assert.rejects(inspectHap(path),/crc/)
 })
+test('续装候选先按版本、模块与包名过滤，失配时不展示',async t=>{
+  const dir=await temp(t),file=join(dir,'candidate.hap')
+  await writeFile(file,sample())
+  const target=await inspectHap(file)
+  await assert.rejects(sameRelease(file,target),/resume-format/)
+  await writeFile(file,sample({signed:true}))
+  assert.equal(await sameRelease(file,target),true)
+  for(const changed of [{code:7},{version:'1.9'},{module:'other'},{bundle:'org.example.notmine'}])
+    assert.equal(await sameRelease(file,{...target,...changed}),false)
+})
+
 test('会话只认用户选择的编号、修订号和摘要，多选不能申请材料或导出，拒绝替换原件',async t=>{
   const base=await temp(t),dir=join(base,'HAP-Lab')
   await mkdir(dir)
@@ -98,6 +109,12 @@ test('会话只认用户选择的编号、修订号和摘要，多选不能申�
     }
     assert.fail(expected)
   }
+  const initial=await post('status')
+  for(const port of [5,65536,svc.webPort,'12345'])assert.notEqual((await post('port',{port,revision:initial.rev})).status,200)
+  const configured=await post('port',{port:23456,revision:initial.rev})
+  assert.equal(configured.debugPort,23456);assert.ok(configured.wireless)
+  assert.notEqual((await post('port',{port:23455,revision:initial.rev})).status,200)
+  assert.equal(calls,0)
   for(const changed of [false,true]){
     await post('list')
     const {rev,files}=await until('files')

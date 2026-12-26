@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { source,resolveRelease,fetchPinned,compare,history,updates } from '../lib/link/source.js'
 import { sha,makeDraft } from '../lib/p4/pki.js'
-import { deliver,installed,checkUpgrade } from '../lib/link/delivery.js'
+import { deliver,installed,checkUpgrade,reconcile } from '../lib/link/delivery.js'
 import { managedStore,activeStore,mobileKey } from '../lib/link/account.js'
 import { withPackage } from '../lib/local.js'
 const signal=()=>AbortSignal.timeout(10000)
@@ -59,7 +59,7 @@ test('只允许原包、同源、同签且更高版本进入更新，披露新�
   assert.throws(()=>checkUpgrade(prior,target,'wrong'),/signer/)
   assert.throws(()=>installed('timed out',target.bundle),/inspect/)
 })
-async function simulation(t,{existing=false,refuse=false,ambiguous=false,alter=false,profileMismatch=false}={}){
+async function simulation(t,{existing=false,refuse=false,ambiguous=false,alter=false,profileMismatch=false,lostAck=false}={}){
   const base=await temp(t),home=base
   const output=target.bundle+'-a12345bc-signed.hap'
   await mkdir(join(base,'HAP-Lab'));await writeFile(join(base,'HAP-Lab',output),'signed')
@@ -78,11 +78,48 @@ async function simulation(t,{existing=false,refuse=false,ambiguous=false,alter=f
       if(name==='copy')return ''
       if(name==='digest')return alter?'wrong':sha('signed')
       if(name==='cleanup')return 'HAPLINK_CLEAN'
-      if(name==='first'||name==='update'){done=true;return refuse?'error: code:9568320':'install bundle successfully.'}
+      if(name==='first'||name==='update'){done=true;if(lostAck)throw Error('HDC_TIMEOUT');return refuse?'error: code:9568320':'install bundle successfully.'}
       assert.fail('unknown command')
     })}
   return {opts,commands,home}
 }
+test('系统安装回执丢失后只读核对 BMS，不能二次提交',async t=>{
+  for(const existing of [false,true]){
+    const {opts,commands}=await simulation(t,{existing,lostAck:true})
+    let pending
+    const result=await deliver({...opts,onDispatch:value=>{pending=value}})
+    assert.equal(result.mode,existing?'update':'first')
+    assert.equal(pending.cleanup,true)
+    assert.deepEqual(commands.slice(-3),[result.mode,'inspect','cleanup'])
+    assert.equal(commands.filter(x=>['first','update'].includes(x)).length,1)
+  }
+})
+test('断线恢复只能查询原包、同签和确有变化的安装结果',async t=>{
+  const {opts,commands,home}=await simulation(t,{existing:true,ambiguous:true,lostAck:true})
+  let pending,queries=0
+  await assert.rejects(deliver({...opts,onDispatch:v=>{pending=v}}),/uncertain/)
+  assert.deepEqual(await history(home),[])
+  const check=(change={},p=pending)=>reconcile({...opts,pending:p,connect:async(_p,_s,_r,bundle,file,fn)=>{
+    assert.equal(file,null);assert.equal(bundle,target.bundle)
+    return fn(async name=>{
+      queries++
+      assert.equal(name,'inspect')
+      return bundle+':\r\n'+JSON.stringify({name:bundle,appId:bundle+'_pub',versionCode:10,
+        versionName:'1.0',installTime:50,updateTime:120,...change})
+    })
+  }})
+  await assert.rejects(check({},{...pending,input:'other'}),/install-confirm/)
+  assert.equal(queries,0)
+  for(const change of [{versionCode:9},{appId:target.bundle+'_other'},{installTime:51},{updateTime:80}]){
+    await assert.rejects(check(change),/uncertain/)
+    assert.deepEqual(await history(home),[])
+  }
+  const result=await check()
+  assert.equal(result.recovered,true)
+  assert.equal(result.tracked,true)
+  assert.equal(commands.filter(x=>x==='update').length,1)
+})
+
 test('安装与覆盖更新均检查系统回执，只有核实成功才保存可追踪的来源',async t=>{
   for(const existing of [false,true]){
     const {opts,commands,home}=await simulation(t,{existing})
