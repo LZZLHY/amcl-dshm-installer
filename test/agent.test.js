@@ -75,9 +75,12 @@ test('同一信任或登录只提醒一次，不向模型投影账号、回调�
   assert.equal(feed.snapshot(true).attention.announce,true)
   feed.publish({state:'waiting',...sensitive})
   assert.equal(feed.snapshot(true).attention.announce,false)
+  assert.match(feed.snapshot().note,/等待华为授权返回/)
   assert(!JSON.stringify([alert,repeat,feed.snapshot()]).includes('secret-'))
   assert.match(present({},{content:[{type:'text',text:JSON.stringify(first)}]}).title,/需要你操作/)
-  assert.doesNotMatch(present({},{content:[{type:'text',text:JSON.stringify(repeat)}]}).title,/需要你操作/)
+  assert.doesNotMatch(present({},{content:[{type:'text',text:JSON.stringify(repeat)}]}).title,/需要你操作|请点|请在/)
+  assert.equal(repeat.attention.action,undefined);assert.equal(repeat.attention.title,undefined)
+  assert.match(repeat.note,/等待系统信任回执/)
   assert.equal(present({},{}),undefined)
 })
 test('等待聚合中间进度，取消单次等待不取消底层任务，只有本轮核实通过才报告安装',async()=>{
