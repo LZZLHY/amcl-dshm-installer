@@ -1,6 +1,7 @@
 {
-  "name": "dsh-amcl-lab",
-  "version": "0.3.1",
+  "name": "dsh-haplink",
+  "displayName": "HapLink 快签",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "main": "lib/index.js",
@@ -14,7 +15,7 @@
     "README.md",
     "cordis.patch.yml"
   ],
-  "description": "HAP 签名实验室 · 选择单模块应用包，核对权限，按包准备调试 Profile 并在本机签名验签。",
+  "description": "HapLink 快签 · 从 GitHub 下载应用，在手机上签名、安装及检查更新。",
   "scripts": {
     "test": "node --test"
   },

@@ -3,6 +3,7 @@
 import {seal,parseResults} from '../lib/hap/worker.js'
 import {inspectHap,fileDigest} from '../lib/hap/archive.js'
 import {imported} from '../lib/hap/import.js'
+import {mobileKey,pairKey} from '../lib/link/account.js'
 import {checkCert,checkProfile,sha} from '../lib/p4/pki.js'
 import {randomUUID} from 'node:crypto'
 import {join,resolve} from 'node:path'
@@ -59,6 +60,12 @@ try{
   assert.equal(gen.status,0,'Python cryptography fixture failed')
   const model={p12:gen.stdout.trim(),chain:trial.chain,profile:trial.profile,alias,password,keyPassword:''}
   await assert.rejects(imported(model,{...target,bundle:'invalid.test.change'}),/profile-package/)
+  const backup={file:model.p12,password,keyPassword:''}
+  await assert.rejects(mobileKey({...backup,password:randomUUID()}),/import-key/)
+  const pairing=await pairKey({certificates:async()=>[{certType:'1',id:'100',certObjectId:'sample'}],
+    material:async()=>Buffer.from(trial.chain,'base64')},backup)
+  assert.equal(pairing.fingerprint,sha(leaf.raw))
+  console.log('Single P12 matched to a simulated team without specifying a certificate, alias or profile')
   const identity=await imported(model,target)
   await exchange({...identity,password:randomUUID(),keyPassword:randomUUID()},false,'key')
   await exchange(identity)
