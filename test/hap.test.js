@@ -6,7 +6,7 @@ import {join} from 'node:path'
 import {createRequire} from 'node:module'
 import {crc32,deflateRawSync} from 'node:zlib'
 import {inspectHap,JIT} from '../lib/hap/archive.js'
-import {parseResults,seal} from '../lib/hap/worker.js'
+import {frame,parseResults,seal} from '../lib/hap/worker.js'
 import {startService} from '../lib/p4/service.js'
 
 const http=createRequire(import.meta.url)('node:http')
@@ -118,6 +118,16 @@ test('会话只认用户选择的编号、修订号和摘要，多选不能申�
   assert.deepEqual([event.count,event.certificates,event.profiles],[2,1,2])
   assert.ok(!JSON.stringify(events).includes('org.example.other'))
   await post('close')
+})
+test('二进制回读只接受预期长度的规范 Base64，拒绝截断、插入文本与超长片段',()=>{
+  for(const n of [1,2,3,512,393216]){
+    const input=Buffer.alloc(n,169)
+    const s=input.toString('base64')
+    assert.deepEqual(frame(s.match(/.{1,76}/g).join('\r\n')+'\n',n),input)
+    assert.throws(()=>frame(s.slice(1),n),/worker-output/)
+    assert.throws(()=>frame('line '+s,n),/worker-output/)
+    assert.throws(()=>frame(s,n+1),/worker-output/)
+  }
 })
 test('缺少清理标记、证书不一致或 Profile 重复不能报告成功',()=>{
   const h=n=>String(n).repeat(64)
