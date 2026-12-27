@@ -3,6 +3,8 @@
 import {seal,parseResults} from '../lib/hap/worker.js'
 import {inspectHap,fileDigest} from '../lib/hap/archive.js'
 import {imported} from '../lib/hap/import.js'
+import {ticket} from '../lib/link/delivery.js'
+import {accessFor,permissions,rememberAccess,setScope,signLocally,forgetAccess} from '../lib/agent/access.js'
 import {mobileKey,pairKey} from '../lib/link/account.js'
 import {checkCert,checkProfile,sha} from '../lib/p4/pki.js'
 import {randomUUID} from 'node:crypto'
@@ -42,6 +44,7 @@ try{
     await assert.rejects(inspectHap(local('output.hap')),/hap-signed/)
     await unlink(local('output.hap'))
     console.log('Validated signed copy',target.bundle,row.bytes,row.sha256)
+    return row
   }
   await exchange(trial,true,'transport')
   await exchange(trial)
@@ -69,6 +72,29 @@ try{
   const identity=await imported(model,target)
   await exchange({...identity,password:randomUUID(),keyPassword:randomUUID()},false,'key')
   await exchange(identity)
+  const material=await imported({...model,alias:''},target)
+  const row=await exchange(material)
+  const grant=ticket(target,row,material)
+  const home=temp,device='0'.repeat(64)
+  const r=await rememberAccess({home,target,grant,scope:'manual',material})
+  const read=(op,manual=false,id=device)=>accessFor(home,target,op,null,id,manual)
+  assert.equal(await read('sign'),null)
+  assert.equal(await read('install'),null)
+  assert.equal(await read('sign',true,'1'.repeat(64)),null)
+  const use=manual=>read('sign',manual).then(rule=>signLocally({home,base:temp,target,rule,manual,device,
+    intent:'sign',signal:AbortSignal.timeout(120000),report:()=>{},sign:exchange}))
+  await use(true)
+  await setScope(home,r.id,'sign',false)
+  assert.equal(await read('install'),null)
+  await use(false)
+  await setScope(home,r.id,'install',false)
+  assert((await read('install')).imported)
+  await setScope(home,r.id,'manual',false)
+  assert.equal(await read('sign'),null)
+  const visible=JSON.stringify(await permissions(home))
+  for(const secret of [material.pkcs8,model.p12,model.password,model.profile])assert(!visible.includes(secret))
+  await forgetAccess(home,r.id)
+  assert.equal(await read('sign',true),null)
   assert.equal(target.sha256,await fileDigest(source))
   console.log('Encrypted PKCS8 and P12 export passed. Bad envelope, wrong package and wrong password refused.')
 }finally{await rm(temp,{recursive:true,force:true})}

@@ -186,7 +186,7 @@ test('模型参数里没有批准、信任或凭据通道，不能越过手机�
   const m=mock(t,{state:'authorization'})
   for(const [name,params] of [['run',{intent:'install',url:'AMCL'}],['follow',{taskId:'id',cursor:1}]]){
     const op=m.tools.get('haplink_'+name)
-    for(const field of ['confirm','allowNew','allowUpdates','password','backup','trust','credentials','profile','shell']){
+    for(const field of ['confirm','allowNew','allowUpdates','saveManual','assistantAccess','assistantUpdates','setScope','permission','password','backup','trust','credentials','profile','shell']){
       await assert.rejects(op.execute({...params,[field]:true},{agent:{session:{id:'a'}}}))
     }
   }

@@ -20,6 +20,17 @@ test('授权匹配应用、来源、原件和操作范围，过期、降级和�
   assert.equal(ok({},{code:101,sha256:sha('updated')}),true)
   assert.equal(ok({},{code:101},'sign',null),true)
 })
+test('本机记忆与助手使用许可分开，签名许可不等于代安装',()=>{
+  const saved={...rule,scope:'manual',updates:false}
+  assert(!covers(saved,t,'sign',null,100000))
+  assert(!covers(saved,t,'install',before,100000))
+  assert(covers(saved,t,'sign',null,100000,true))
+  assert(covers(saved,t,'install',before,100000,true))
+  assert(covers({...rule,scope:'sign'},t,'install',before,100000,true))
+  assert(!covers(saved,{...t,permissions:['camera']},'install',before,100000,true))
+  assert(!covers({...rule,scope:'unexpected'},t,'sign',null,100000))
+  assert(!covers({...rule,scope:'unexpected'},t,'install',before,100000,true))
+})
 test('静态手动入口只注册本地命令，不调用模型或开放任意参数',async()=>{
   let cmd,starts=0,follow=0
   const ctx={commands:{register(v){cmd=v}}}
@@ -49,5 +60,8 @@ test('设置面板只接受同源且通过宿主鉴权的固定请求，不接�
   assert.equal(await request('{"install":true}'),400)
   assert.equal(await request('{}',{'x-haplink-intent':'other'}),403)
   assert.equal(started,0)
-  assert.equal(await request('{}'),200);assert.equal(started,1)
+  assert.equal(await request('{"embed":true,"url":"x"}'),400)
+  assert.equal(await request('{"embed":true,"url":"http://example.org"}'),413)
+  assert.equal(await request('{"embed":true}'),200)
+  assert.equal(await request('{}'),200);assert.equal(started,2)
 })
