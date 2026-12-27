@@ -1,7 +1,7 @@
 {
   "name": "dsh-haplink",
   "displayName": "HapLink 快签",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "private": true,
   "type": "module",
   "main": "lib/index.js",
@@ -17,7 +17,7 @@
     "README.md",
     "cordis.patch.yml"
   ],
-  "description": "HapLink 快签 · 手动面板 /hapdesk 与 DeepSeek 助手 /haplink，签名、安装和更新鸿蒙 HAP。",
+  "description": "HapLink 快签 · 从侧边栏独立签装，或让 DeepSeek 用 /haplink 无界面签名、安装与更新。",
   "scripts": {
     "test": "node --test"
   },

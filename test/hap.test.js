@@ -146,7 +146,7 @@ test('会话只认用户选择的编号、修订号和摘要，多选不能申�
   assert.ok(!JSON.stringify(events).includes('org.example.other'))
   await post('close')
 })
-async function guidedFixture(t,{phone,assets=['demo-unsigned.hap'],port=4844,copy=false,closed,installer}={}){
+async function guidedFixture(t,{phone,trial,assets=['demo-unsigned.hap'],port=4844,copy=false,closed,installer}={}){
   const root=await temp(t),dir=join(root,'HAP-Lab')
   await mkdir(dir)
   const file=join(dir,'one.hap')
@@ -165,7 +165,7 @@ async function guidedFixture(t,{phone,assets=['demo-unsigned.hap'],port=4844,cop
         onEnd:()=>{closed?.();server=null},
         resolveSource:async()=>assets.map(name=>({name,tag:'v1',size:target.bytes})),fetchTarget:async()=>target,
         loadCopy:async()=>({row:{output:'test-copy',profile:'a'.repeat(64)},appIdHash:'test',input:target.sha256}),
-        validateProfile:async()=>{},makeCloud:()=>({close(){}}),worker:async()=>assert.fail('signing not requested')})
+        validateProfile:async()=>{},makeCloud:()=>({close(){}}),worker:trial|| (async()=>assert.fail('signing not requested'))})
       return server
     }})
   const run=async(intent='install',mode='auto')=>JSON.parse((await tools.get('haplink_run').execute({url:'sample/test',intent,mode},exec)).text)
@@ -214,16 +214,23 @@ test('无界面模式不会启动本机网页或浏览器，缺少签名许可�
     assert.equal(f.opened.length,0)
   }
 })
-test('无界面持有已签副本但缺少安装许可时停在验证后，不能由模型授予权限',async t=>{
-  const f=await guidedFixture(t,{copy:true,phone:async(_p,_s,_r,_b,file,fn)=>{
-    assert.equal(file,null)
-    return fn(async name=>{
-      if(name==='sdk')return '26'
-      if(name==='inspect')return 'error: failed to get information and the parameters may be wrong.'
-      if(name==='udid')return 'B'.repeat(64)
-      assert.fail('no write')
-    })
-  },installer:async()=>assert.fail('no automatic approval')})
+test('无界面试签使用临时身份并回收结果，不复用副本、不触发安装或需授权的连接',async t=>{
+  let count=0
+  const f=await guidedFixture(t,{copy:true,phone:()=>assert.fail('no HDC'),installer:()=>assert.fail('no install'),
+    trial:async(_ctx,_base,targets,key,_signal,report)=>{
+      assert.equal(key,null);assert.equal(targets.length,1);count++;report('signing');report('clean')
+      return [{sha256:'1'.repeat(64),certificate:'2'.repeat(64),profile:'3'.repeat(64)}]
+    }})
+  const result=await f.run('test_sign')
+  assert.equal(result.outcome,'tested');assert.equal(result.mode,'headless')
+  assert.equal(result.stored,false);assert.equal(result.temporary,true)
+  assert.equal(count,1);assert.equal(f.server().webPort,undefined)
+  assert.equal(f.events.includes('resume-check'),false)
+  assert(!JSON.stringify(result).includes('2'.repeat(64)))
+})
+test('已有签名副本但缺少无界面安装许可时不发起调试，不展示网页，模型不能授予权限',async t=>{
+  const f=await guidedFixture(t,{copy:true,phone:async()=>assert.fail('no trust prompt before permission'),
+    installer:async()=>assert.fail('no automatic approval')})
   const r=await f.run('install','headless')
   assert.equal(r.outcome,'needs_setup');assert.equal(r.reason,'install')
   assert.equal(f.opened.length,0);assert.equal(f.server().webPort,undefined)
