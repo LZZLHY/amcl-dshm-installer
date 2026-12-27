@@ -10,15 +10,15 @@ const read = file => readFileSync(new URL('../' + file, import.meta.url),'utf8')
 const manifest = JSON.parse(read('package.json'))
 const repo = 'https://github.com/LZZLHY/haplink'
 
-test('haplink uses one package, Cordis plugin, client and skill identity', () => {
-  assert.equal(manifest.name, 'haplink')
-  assert.equal(manifest.displayName, name)
+test('haplink keeps the existing DSHM package and provider while using the new public name', () => {
+  assert.equal(manifest.name, 'dsh-haplink')
+  assert.equal(manifest.displayName, 'haplink')
   assert.equal(name, manifest.name)
   assert.equal(version, manifest.version)
   assert.equal(skill.provider, name)
-  assert.equal(skill.name, name)
+  assert.equal(skill.name, manifest.displayName)
   assert.ok(skill.content.includes(repo))
-  assert.equal(read(manifest.dsh.bundle.patch).trim(), '- insert:\n    - id: haplink\n      name: haplink')
+  assert.equal(read(manifest.dsh.bundle.patch).trim(), '- insert:\n    - id: dsh-haplink\n      name: dsh-haplink')
   let client
   runInNewContext(read(manifest.exports['./client']), {window:{__ModuleLoader__:{load(c){client=c}}}})
   assert.equal(client.id, name)
@@ -32,9 +32,9 @@ test('haplink uses one package, Cordis plugin, client and skill identity', () =>
     slots: {inject: (_,fn) => fn(), register: meta => registrations.set(meta.name,meta)}
   })
   for(const slot of ['sidebar.panellist','settings.section']) {
-    assert.equal(registrations.get(slot).label(), name)
+    assert.equal(registrations.get(slot).label(), manifest.displayName)
   }
-  assert.match(read('lib/manual/entry.js'),/definitionId:'haplink\/hapdesk'/)
+  assert.match(read('lib/manual/entry.js'),/definitionId:'dsh-haplink\/hapdesk'/)
 })
 
 test('the signing engine and documentation follow this repository while targets stay independent', () => {

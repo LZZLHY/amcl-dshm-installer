@@ -11,7 +11,7 @@ metadata:
 
 ## 选择入口
 
-- 插件在 DSHM 中的名称是 `haplink`。只有用户明确要求安装或迁移插件时才使用 DSHM 的插件管理工具，来源为 https://github.com/LZZLHY/haplink 。已启用时直接继续。若仍在使用旧版 `dsh-haplink`，先等原任务结束，再提醒用户停用旧版，避免重复注册工具。不要清除 DSHM 数据。
+- 侧边栏显示为 haplink，DSHM 插件包名为 dsh-haplink，内置技能名为 haplink。用户明确要求安装或更新插件时，使用 DSHM 的插件管理工具从 https://github.com/LZZLHY/haplink 安装并启用 dsh-haplink。已启用且工具可用时直接继续。不要重复安装或清除 DSHM 数据。
 
 - 用户要自己操作时，指引他从 DSHM 侧边栏打开「haplink」。找不到时用「设置 → haplink → 打开手动签装」。本地命令 `/hapdesk` 也可请求入口。不要替手动用户新建助手任务。
 - 用户说“无界面、不弹面板、后台签名”时传 `mode:"headless"`。只允许调用结构化工具，禁止自行打开网页、点击、读取界面、创建新凭据或改用 auto。没有可用授权时，返回 `needs_setup` 和所缺步骤后停止。无线调试的系统信任仍由本人确认。

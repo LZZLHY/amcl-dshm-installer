@@ -6,7 +6,7 @@
 
 在华为应用市场安装 DSHM。准备好已开通开发者服务的华为帐号，连接可信 WLAN。只处理自己有权调试的 HAP，安装前核对发布者、包名和权限。
 
-**手动添加插件**　打开 DSHM 侧边栏，进入「插件」，点加号，粘贴下面的地址。核对仓库所有者为 LZZLHY，点「安装」和「立即启用」。从侧边栏打开 **haplink**。
+**手动添加插件**　打开 DSHM 侧边栏，进入「插件」，点加号，粘贴下面的地址。核对仓库所有者为 LZZLHY、插件包名为 `dsh-haplink`，点「安装」和「立即启用」。从侧边栏打开 **haplink**。
 
 ```text
 https://github.com/LZZLHY/haplink
@@ -16,7 +16,7 @@ https://github.com/LZZLHY/haplink
 
 ```text
 请在本机签名并安装 https://github.com/lindos-ohdev/onionnote 的最新稳定版未签名 HAP。
-先检查 haplink。若没有，请用 DSHM 内置 plugin_manager 从 https://github.com/LZZLHY/haplink 安装并启用 haplink。
+先检查 haplink。若没有，请用 DSHM 内置 plugin_manager 从 https://github.com/LZZLHY/haplink 安装并启用 dsh-haplink。
 用 haplink_status 核实状态，加载 haplink 技能，读不到就用 haplink_guide。
 用 haplink_run 的 auto 模式开始，按 haplink_follow 的结果继续。只有确实需要我登录、点信任或确认签装时才提醒我，等待手机回执后继续。
 不读屏、不代点授权、不用终端安装。已有同版就保留，最后核对系统中的包名、版本和签名身份。
@@ -26,7 +26,9 @@ https://github.com/LZZLHY/haplink
 
 ### 从旧版升级
 
-0.9.0 起，插件包名、显示名和仓库名统一为 `haplink`。如果「插件」里仍有 `dsh-haplink`（旧版显示为「HapLink 快签」），等当前任务结束后先停用旧版，再按上面的新地址安装并启用。不要同时运行两个版本。工具列表仍显示旧版时，重启 DSHM 并新建会话。无需卸载 DSHM、删除应用或吊销证书。
+仓库和侧边栏使用名称 **haplink**。DSHM 插件列表里的包名仍是 `dsh-haplink`，沿用旧版的工具、授权和文件位置。0.8.x 用户等当前任务结束后，可从上方新地址重新安装并启用同一插件。若状态仍显示旧版，保存任务并重启 DSHM。无需卸载 DSHM、删除应用或吊销证书。
+
+如果曾在短暂发布的 0.9.0 版本中安装包名为 `haplink` 的插件，请先停用那一项，再启用 `dsh-haplink`。同时只启用一项。
 
 ### 连接与签名准备
 
