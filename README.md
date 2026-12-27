@@ -4,9 +4,15 @@
 
 ## 安装插件
 
-在 DSHM 打开「侧边栏 → 插件 → 添加插件」，粘贴 https://github.com/LZZLHY/amcl-dshm-installer ，核对名称 dsh-haplink 并启用。宿主提示重启时先完成当前任务，再重启 DSHM。手机 Linux 环境里的 npm 无法替代宿主插件管理。更多说明见 [DSHM 安装通道](https://github.com/sol5766/dshm/blob/main/hostruntime/src/main/resources/resfile/ohos-skills/ohos-plugin-install.md)。
+在 DSHM 1.1.8 可以先发这段话。实测内置 `plugin_manager` 支持从 GitHub 安装和启用，安装后是否需要重启以本机结果为准。
 
-安装到手机需要在开发者选项开启无线调试。先在 DSHM「设备与连接」连接本机，插件会读取该端口记录。只验包或使用已登记设备签名时，可以不连接无线调试。
+> 用 DSHM 自带的 plugin_manager 从 https://github.com/LZZLHY/amcl-dshm-installer 安装并启用 dsh-haplink。用 haplink_status 核实版本与技能。若工具尚未挂载，提示我重启 DSHM 后继续。禁止在 Linux 客体里用 npm 代装。
+
+也可以手动安装。在 DSHM 打开「侧边栏 → 插件 → 添加插件」，粘贴 https://github.com/LZZLHY/amcl-dshm-installer ，核对名称 dsh-haplink 并启用。宿主提示重启时先完成当前任务，再重启 DSHM。手机 Linux 环境里的 npm 无法替代宿主插件管理。更多说明见 [DSHM 安装通道](https://github.com/sol5766/dshm/blob/main/hostruntime/src/main/resources/resfile/ohos-skills/ohos-plugin-install.md)。
+
+安装到手机需要在开发者选项开启无线调试。HarmonyOS 7 上进入「设置 → 系统 → 开发者选项 → 无线调试」。在 DSHM「设备与连接 → 本机操控」点「授权连接」，插件会读取端口记录。签装不要求另外开启整机「授权操作」。只验包或使用已登记设备签名时，可以不连接无线调试。
+
+首次使用或重装后，可以先打开「HapLink 快签 → 我的 → 运行自检 → 测试 6 MiB 副本传输」。看到「副本传输正常」即可继续。若工作区不可用，回到 DSHM 对话，点输入框上方的工作区名称 →「添加工作区…」，重新选择「下载」内的 Deepseek Harness 子目录，核对选中项后点右上角的勾。无需授权整个下载目录。再回到 HapLink 重试。
 
 ## 自己动手，不调用 AI
 
@@ -47,7 +53,7 @@
 ## 能力和数据边界
 
 - 适配受管 ARM64 Linux 环境的 DSHM 手机端。签名工具从 [固定版本](https://github.com/LZZLHY/amcl-dshm-installer/releases/tag/engine-v0.3.0-arm64) 获取，先核对内置 SHA-256，复制到独立临时目录后再次校验。可执行工具与签名材料分开处理。
-- 目前处理单 entry 模块、带 module.json 与 pack.info 的 Stage 模型未签名 HAP，文件上限 512 MiB。原生库须提供 arm64-v8a。暂不支持重签已签名包、多模块、APP 容器或所有受限权限。软件包通过摘要校验并不代表发布者值得信任，安装前请检查权限和来源。
+- 目前处理单 entry 模块、带 module.json 与 pack.info 的 Stage 模型未签名 HAP，文件上限 512 MiB。原生库须提供 arm64-v8a。已签副本再次复核上限为 256 MiB。暂不支持重签已签名包、多模块、APP 容器或所有受限权限。软件包通过摘要校验并不代表发布者值得信任，安装前请检查权限和来源。
 - 账号登录只在华为页面完成。模型仅获得本机入口、阶段和更新摘要，不能通过工具调用提交私钥或批准安装。操作页仅监听本机回环，单次页面会话最长 40 分钟。登录等待最长 10 分钟。关闭页面会话不会撤回已提交的操作。
 - 「我的 → 运行自检」可以检查技能。选原件可以测试无界面试签。保留同版原件与已签副本时，还可以用副本测试无界面复核。该测试不会安装应用，也不能代替系统安装回执。
 - 自动托管必须在本机确认。在线身份保留引用，离线导入并选择记住时保存匹配的私钥和授权，不保存 P12 原件、口令或登录令牌。签名材料加密存放在 DSHM 私有目录，保护密钥也由同一应用沙箱保存，无法隔离同进程恶意插件。旧版口令库独立保留。卸载宿主或清空数据可能丢失签名身份，个人备份请保管好。不要在聊天里发送账号、口令、证书、登录回调或密钥。
