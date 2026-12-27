@@ -311,6 +311,45 @@ test('安装时没有已存端口才提醒，授权拒绝即停止，不自动�
   assert.equal((await app.follow(r,{action:'reconnect'})).outcome,'denied')
   assert.equal(count,1)
 })
+test('系统回执超时允许就原任务重连一次，同端口不必再输入，连续超时后停止',async t=>{
+  let count=0
+  const f=await guidedFixture(t,{phone:async()=>{count++;throw Error('HDC_TIMEOUT')}})
+  const first=await f.run()
+  assert.equal(first.next,'reconnect')
+  assert.equal(first.attention.kind,'retry')
+  assert.equal(count,1)
+  let next=await f.follow(first,{action:'reconnect'})
+  for(let i=0;next.next==='wait'&&i<3;i++)next=await f.follow(next)
+  assert.equal(next.taskId,first.taskId)
+  assert.equal(next.next,'stop')
+  assert.equal(next.outcome,'blocked')
+  assert.equal(count,2)
+  assert.equal((await f.follow(first,{action:'reconnect'})).outcome,'blocked')
+  assert.equal(count,2)
+  assert.equal(f.opened.length,0)
+})
+test('重连只恢复本机检查，已安装目标版本时不重签也不发起安装',async t=>{
+  let count=0
+  const checks=[]
+  const f=await guidedFixture(t,{phone:async(port,signal,report,bundle,file,fn)=>{
+    count++;assert.equal(file,null)
+    if(count===1)throw Error('HDC_DISCONNECTED')
+    return fn(async action=>{
+      checks.push(action)
+      if(action==='sdk')return '26'
+      if(action==='inspect')return bundle+':\n'+JSON.stringify({name:bundle,appId:bundle+'_demo',versionCode:f.target.code,versionName:f.target.version,installTime:1,updateTime:1})
+      assert.fail('unexpected operation')
+    })
+  }})
+  const first=await f.run()
+  assert.equal(first.next,'reconnect')
+  let last=await f.follow(first,{action:'reconnect'})
+  for(let i=0;last.next==='wait'&&i<3;i++)last=await f.follow(last)
+  assert.equal(last.outcome,'current')
+  assert.equal(last.taskId,first.taskId)
+  assert.deepEqual(checks,['sdk','inspect'])
+  assert.equal(count,2);assert.equal(f.opened.length,0)
+})
 test('新安装的签名副本停在本机确认页，模型没有确认安装入口',async t=>{
   let issued=0
   const app=await guidedFixture(t,{copy:true,phone:async(_p,_s,_r,_b,_f,fn)=>fn(async name=>{
