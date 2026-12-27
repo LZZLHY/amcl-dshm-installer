@@ -1,12 +1,13 @@
 {
   "name": "dsh-haplink",
   "displayName": "HapLink 快签",
-  "version": "0.7.3",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "main": "lib/index.js",
   "exports": {
     ".": "./lib/index.js",
+    "./client": "./lib/client.js",
     "./package.json": "./package.json",
     "./cordis.patch.yml": "./cordis.patch.yml"
   },
@@ -16,7 +17,7 @@
     "README.md",
     "cordis.patch.yml"
   ],
-  "description": "HapLink 快签 · DeepSeek 自动核对、签名和安装鸿蒙 HAP，内置操作技能与分步提醒。",
+  "description": "HapLink 快签 · 手动面板 /hapdesk 与 DeepSeek 助手 /haplink，签名、安装和更新鸿蒙 HAP。",
   "scripts": {
     "test": "node --test"
   },
@@ -30,6 +31,10 @@
   },
   "license": "UNLICENSED",
   "dsh": {
+    "client": {
+      "platform": "web",
+      "inject": ["@deepseek-ai/dsh-client-ui-renderer","@deepseek-ai/dsh-client-ui-slots","@deepseek-ai/dsh-client-ui-primitives","@deepseek-ai/dsh-client-locale"]
+    },
     "bundle": {
       "patch": "./cordis.patch.yml"
     }

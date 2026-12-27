@@ -7,6 +7,8 @@ import {createRequire} from 'node:module'
 import {crc32,deflateRawSync} from 'node:zlib'
 import {sameRelease,inspectHap,JIT} from '../lib/hap/archive.js'
 import {frame,parseResults,seal} from '../lib/hap/worker.js'
+import {library,localTarget,ingest,rememberOrigin,libraryCard} from '../lib/manual/library.js'
+import {Readable} from 'node:stream'
 import {startService} from '../lib/p4/service.js'
 import {createFeed} from '../lib/agent/feed.js'
 import {installAgentTools} from '../lib/agent/tools.js'
@@ -166,10 +168,67 @@ async function guidedFixture(t,{phone,assets=['demo-unsigned.hap'],port=4844,cop
         validateProfile:async()=>{},makeCloud:()=>({close(){}}),worker:async()=>assert.fail('signing not requested')})
       return server
     }})
-  const run=async(intent='install')=>JSON.parse((await tools.get('haplink_run').execute({url:'sample/test',intent},exec)).text)
+  const run=async(intent='install',mode='auto')=>JSON.parse((await tools.get('haplink_run').execute({url:'sample/test',intent,mode},exec)).text)
   const follow=async(r,args={})=>JSON.parse((await tools.get('haplink_follow').execute({taskId:r.taskId,cursor:r.cursor,seconds:1,...args},exec)).text)
   return {run,follow,events,opened,server:()=>server,state:()=>automatic.view(exec),target}
 }
+test('系统文件选择器流式导入，不采信文件名，重复导入不覆盖，副本只能回到匹配的原件',async t=>{
+  const root=await temp(t),data=sample(),s=AbortSignal.timeout(12000)
+  const input=async(bytes,size=bytes.length)=>ingest(root,root,Readable.from([bytes.subarray(0,16),bytes.subarray(16)]),size,s)
+  const first=await input(data)
+  assert.equal((await input(data)).sha256,first.sha256)
+  assert.equal(first.name,'HapLink-'+first.sha256+'.hap')
+  assert.equal(first.source,undefined)
+  await assert.rejects(input(data,data.length+1),/link-size/)
+  await assert.rejects(input(data,10),/hap-large/)
+  await assert.rejects(input(sample({signed:true})),/hap-signed/)
+  await assert.rejects(input(sample({declared:'org.invalid.alt'})),/hap-identity/)
+  const only=await library(root,root,s)
+  assert.equal(only.length,1)
+  assert.equal(libraryCard(only[0]).name,undefined)
+  const origin={repo:'https://github.com/owner/app',tag:'v2',name:'entry.hap',size:data.length,sha256:first.sha256,
+    url:'https://github.com/owner/app/releases/download/v2/entry.hap'}
+  await rememberOrigin(root,{...first,source:origin})
+  const match=await localTarget(root,root,only[0].id,s)
+  assert.equal(match.target.source.repo,origin.repo)
+  await assert.rejects(localTarget(root,root,'../../outside',s),/hap-path/)
+  await writeFile(join(root,'HAP-Lab',first.bundle+'-12345678-signed.hap'),sample({signed:true}))
+  const list=await library(root,root,s)
+  const signed=list.find(x=>x.signed)
+  assert.equal(signed.original,only[0].id)
+  const pair=await localTarget(root,root,signed.id,s)
+  assert.equal(pair.preferred,first.bundle+'-12345678-signed.hap')
+  await writeFile(join(root,'HAP-Lab',first.name),sample({bundle:'org.other.replaced'}))
+  await assert.rejects(localTarget(root,root,only[0].id,s),/hap-changed/)
+  await assert.rejects(localTarget(root,root,signed.id,s),/original-required/)
+})
+test('无界面模式不会启动本机网页或浏览器，缺少签名许可时给出单一准备步骤',async t=>{
+  for(const intent of ['inspect','sign']){
+    const f=await guidedFixture(t,{phone:()=>assert.fail('unnecessary HDC')})
+    const result=await f.run(intent,'headless')
+    assert.equal(f.server().webPort,undefined)
+    assert.equal(result.outcome,intent==='inspect'?'inspected':'needs_setup')
+    assert.equal(result.next,'stop')
+    assert(!result.pageUrl)
+    assert(!f.events.some(k=>['waiting','dual-loopback','ipv4-only','installing'].includes(k)))
+    assert.equal(f.opened.length,0)
+  }
+})
+test('无界面持有已签副本但缺少安装许可时停在验证后，不能由模型授予权限',async t=>{
+  const f=await guidedFixture(t,{copy:true,phone:async(_p,_s,_r,_b,file,fn)=>{
+    assert.equal(file,null)
+    return fn(async name=>{
+      if(name==='sdk')return '26'
+      if(name==='inspect')return 'error: failed to get information and the parameters may be wrong.'
+      if(name==='udid')return 'B'.repeat(64)
+      assert.fail('no write')
+    })
+  },installer:async()=>assert.fail('no automatic approval')})
+  const r=await f.run('install','headless')
+  assert.equal(r.outcome,'needs_setup');assert.equal(r.reason,'install')
+  assert.equal(f.opened.length,0);assert.equal(f.server().webPort,undefined)
+  assert.equal(r.manualCommand,'/hapdesk')
+})
 test('助手只查包不打开网页、不接触调试端口、不申请材料',async t=>{
   const app=await guidedFixture(t,{phone:()=>assert.fail('no HDC')})
   const result=await app.run('inspect')
