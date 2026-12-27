@@ -1,37 +1,71 @@
-# HapLink 快签 · 鸿蒙手机签装与更新
+# haplink
 
-同一款 DSHM 插件提供手动工作台和 DeepSeek 工具。手动操作不用发送模型消息。助手可以在预先授权的范围内完成签名和安装，全程不打开 HapLink 网页。两种方式都校验原件、调试授权、签名和系统安装结果。
+在鸿蒙手机上签名、安装和更新 HAP。你可以在 [DSHM](https://github.com/sol5766/dshm) 里直接操作，也可以把 GitHub 链接发给 DeepSeek。两种方式共用同一套原件校验、调试授权与系统安装结果核对。手动操作无需配置模型。
 
-## 安装插件
+## 从一个链接开始
 
-在 DSHM 1.1.8 可以先发这段话。实测内置 `plugin_manager` 支持从 GitHub 安装和启用，安装后是否需要重启以本机结果为准。
+在华为应用市场安装 DSHM。准备好已开通开发者服务的华为帐号，连接可信 WLAN。只处理自己有权调试的 HAP，安装前核对发布者、包名和权限。
 
-> 用 DSHM 自带的 plugin_manager 从 https://github.com/LZZLHY/amcl-dshm-installer 安装并启用 dsh-haplink。用 haplink_status 核实版本与技能。若工具尚未挂载，提示我重启 DSHM 后继续。禁止在 Linux 客体里用 npm 代装。
+**手动添加插件**　打开 DSHM 侧边栏，进入「插件」，点加号，粘贴下面的地址。核对仓库所有者为 LZZLHY，点「安装」和「立即启用」。从侧边栏打开 **haplink**。
 
-也可以手动安装。在 DSHM 打开「侧边栏 → 插件 → 添加插件」，粘贴 https://github.com/LZZLHY/amcl-dshm-installer ，核对名称 dsh-haplink 并启用。宿主提示重启时先完成当前任务，再重启 DSHM。手机 Linux 环境里的 npm 无法替代宿主插件管理。更多说明见 [DSHM 安装通道](https://github.com/sol5766/dshm/blob/main/hostruntime/src/main/resources/resfile/ohos-skills/ohos-plugin-install.md)。
+```text
+https://github.com/LZZLHY/haplink
+```
+
+**交给 DeepSeek**　在已配置模型的 DSHM 新会话发送以下内容。示例使用 OnionNote。要安装别的应用，只换第一行的应用仓库地址。保留第二行的插件地址。
+
+```text
+请在本机签名并安装 https://github.com/lindos-ohdev/onionnote 的最新稳定版未签名 HAP。
+先检查 haplink。若没有，请用 DSHM 内置 plugin_manager 从 https://github.com/LZZLHY/haplink 安装并启用 haplink。
+用 haplink_status 核实状态，加载 haplink 技能，读不到就用 haplink_guide。
+用 haplink_run 的 auto 模式开始，按 haplink_follow 的结果继续。只有确实需要我登录、点信任或确认签装时才提醒我，等待手机回执后继续。
+不读屏、不代点授权、不用终端安装。已有同版就保留，最后核对系统中的包名、版本和签名身份。
+```
+
+如果 DSHM 提示需要重启，保存当前任务，重启后回原会话继续。插件必须由 DSHM 安装，不要在手机 Linux 终端中使用 npm 代装。
+
+### 从旧版升级
+
+0.9.0 起，插件包名、显示名和仓库名统一为 `haplink`。如果「插件」里仍有 `dsh-haplink`（旧版显示为「HapLink 快签」），等当前任务结束后先停用旧版，再按上面的新地址安装并启用。不要同时运行两个版本。工具列表仍显示旧版时，重启 DSHM 并新建会话。无需卸载 DSHM、删除应用或吊销证书。
+
+### 连接与签名准备
 
 安装到手机需要在开发者选项开启无线调试。HarmonyOS 7 上进入「设置 → 系统 → 开发者选项 → 无线调试」。在 DSHM「设备与连接 → 本机操控」点「授权连接」，插件会读取端口记录。签装不要求另外开启整机「授权操作」。只验包或使用已登记设备签名时，可以不连接无线调试。
 
-首次使用或重装后，可以先打开「HapLink 快签 → 我的 → 运行自检 → 测试 6 MiB 副本传输」。看到「副本传输正常」即可继续。若工作区不可用，回到 DSHM 对话，点输入框上方的工作区名称 →「添加工作区…」，重新选择「下载」内的 Deepseek Harness 子目录，核对选中项后点右上角的勾。无需授权整个下载目录。再回到 HapLink 重试。
+首次使用或重装后，可以先打开「haplink → 我的 → 运行自检 → 测试 6 MiB 副本传输」。看到「副本传输正常」即可继续。若工作区不可用，回到 DSHM 对话，点输入框上方的工作区名称 →「添加工作区…」，重新选择「下载」内的 Deepseek Harness 子目录，核对选中项后点右上角的勾。无需授权整个下载目录。再回到 haplink 重试。
 
 ## 自己动手，不调用 AI
 
-1. 从 DSHM 侧边栏打开 **HapLink 快签**，也可在「设置 → HapLink 快签 → 打开手动签装」使用系统浏览器。宿主支持本地命令时，还可以用 `/hapdesk` 请求入口。不需要给 DeepSeek 发消息。
+1. 从 DSHM 侧边栏打开 **haplink**，也可在「设置 → haplink → 打开手动签装」使用系统浏览器。宿主支持本地命令时，还可以用 `/hapdesk` 请求入口。不需要给 DeepSeek 发消息。
 2. 在「签装」点「选择文件」从系统文件选择器导入未签名 HAP，或「粘贴链接」输入 GitHub 仓库、发行页、附件链接。已有文件可直接在「安装包」列表选择。已签副本需要保留同版原件才能再次核对。
 3. 检查应用包名、来源、版本、声明权限。点「签名并安装」或「仅签名并导出」。第一次使用可以登录华为开发者账号，或展开「使用已有材料或离线验证」手动导入个人材料。只在官方页面登录，不把密码和密钥放进聊天。
-4. 如需系统授权，核实是 HapLink，再点本次「信任」。检查签名身份、设备与新增授权后确认。只有系统包管理器回查通过才算安装完成。
+4. 如需系统授权，核实系统显示的调试设备名是 HapLink，再点本次「信任」。检查签名身份、设备与新增授权后确认。只有系统包管理器回查通过才算安装完成。
 5. 「应用」管理本机安装来源和检查更新。只签名的副本留在「签装」的文件列表。「我的」可以登录、修改调试端口、自检和管理助手权限。手动程序仍由 DSHM 提供运行环境，请让 DSHM 保持运行。
+
+
+### 如何换成自己的应用
+
+| 你手里的内容 | 手动操作 | 发给 DeepSeek 的例子 |
+| --- | --- | --- |
+| GitHub 仓库 | 「签装 → 粘贴链接」，选择稳定版的未签名 HAP | `/haplink 安装 https://github.com/lindos-ohdev/onionnote` |
+| 指定版本的发行页 | 粘贴发行页链接，核对包内版本 | `/haplink 只检查 https://github.com/SummerKaze/HMOS-AppBundleNameForShared/releases/tag/V1.2 的来源、版本和权限` |
+| 本机文件 | 点「选择文件」，从文件管理器导入未签名 HAP | `/haplink 列出已导入的本机安装包，我选定后再签名` |
+| 已跟踪应用 | 「应用 → 检查更新」，核对来源和新增权限 | `/haplink 检查已跟踪应用的更新，只列结果，不安装` |
+
+首次签装时，华为开发者授权和系统调试信任可能先后出现。证书代表签名身份，Profile 限定应用、目标设备和权限。多款应用可以共用同一张调试证书，每款应用需要匹配的 Profile。只在官方页面登录，不在聊天里发送密钥或口令。
+
+用 AMCL 做示例的分步配图见 [AMCL 官网教程](https://amcl.lovedhy.cn/docs/install-haplink)。
 
 ## 给 DeepSeek 的无界面工具
 
-发送 `/haplink 无界面安装 AMCL`，命令后留一个空格。也可换成具体链接，或说「只签名导出」「只检查包」「检查更新」。不希望打开任何插件界面时，请明确说“无界面”。
+发送 `/haplink 无界面安装 https://github.com/lindos-ohdev/onionnote`，命令后留一个空格。也可换成具体链接，或说「只签名导出」「只检查包」「检查更新」。不希望打开任何插件界面时，请明确说“无界面”。
 
 | 调用 | 作用 |
 | --- | --- |
-| `haplink_run({url:"AMCL",intent:"install",mode:"headless"})` | 不创建网页监听，不启动浏览器，按既有的应用许可签名并安装 |
+| `haplink_run({url:"owner/repo",intent:"install",mode:"headless"})` | 不创建网页监听，不启动浏览器，按既有的应用许可签名并安装 |
 | `haplink_run({url:"owner/repo",intent:"sign",mode:"headless"})` | 复核副本或直接在手机上签名导出，不安装 |
-| `haplink_run({url:"AMCL",intent:"inspect",mode:"headless"})` | 核对发行原件和权限，不使用账号或调试端口 |
-| `haplink_run({url:"AMCL",intent:"test_sign",mode:"headless"})` | 离线试签。使用一次性测试身份，验签后清理，不登录、不安装 |
+| `haplink_run({url:"owner/repo",intent:"inspect",mode:"headless"})` | 核对发行原件和权限，不使用账号或调试端口 |
+| `haplink_run({url:"owner/repo",intent:"test_sign",mode:"headless"})` | 离线试签。使用一次性测试身份，验签后清理，不登录、不安装 |
 | `haplink_status({scope:"files"})` | 列出已导入的本机包和匿名编号。用返回的 `local:…` 代替 url，不能传任意路径 |
 | `haplink_follow({taskId,cursor})` | 等回执、重连或复核结果。仅原对话可接续，按本轮状态处理 |
 | `haplink_updates({})` | 查最近 30 个已记录来源，按需更新 |
@@ -52,8 +86,8 @@
 
 ## 能力和数据边界
 
-- 适配受管 ARM64 Linux 环境的 DSHM 手机端。签名工具从 [固定版本](https://github.com/LZZLHY/amcl-dshm-installer/releases/tag/engine-v0.3.0-arm64) 获取，先核对内置 SHA-256，复制到独立临时目录后再次校验。可执行工具与签名材料分开处理。
-- 大包会先核对 Linux 实际可用内存。HapLink 首次启动签名环境时，若系统余量允许，会向 DSHM 请求适合该包的启动额度，随后还原启动提示，不改写已有配置。已运行的环境不会被替换，额度沿用至本次 DSHM 进程结束。如果页面提示内存不足，在「我的 → 运行自检 → 大包签名准备」点「仅下次启动准备」。保存任务后，在 15 分钟内完全退出并重新打开 DSHM，在「我的」查看准备结果。此请求仅执行一次，不会登录或签装。若仍然不足，释放手机运行内存后再试，或直接复核同版已签副本。
+- 适配受管 ARM64 Linux 环境的 DSHM 手机端。签名工具从 [固定版本](https://github.com/LZZLHY/haplink/releases/tag/engine-v0.3.0-arm64) 获取，先核对内置 SHA-256，复制到独立临时目录后再次校验。可执行工具与签名材料分开处理。
+- 大包会先核对 Linux 实际可用内存。haplink 首次启动签名环境时，若系统余量允许，会向 DSHM 请求适合该包的启动额度，随后还原启动提示，不改写已有配置。已运行的环境不会被替换，额度沿用至本次 DSHM 进程结束。如果页面提示内存不足，在「我的 → 运行自检 → 大包签名准备」点「仅下次启动准备」。保存任务后，在 15 分钟内完全退出并重新打开 DSHM，在「我的」查看准备结果。此请求仅执行一次，不会登录或签装。若仍然不足，释放手机运行内存后再试，或直接复核同版已签副本。
 - 目前处理单 entry 模块、带 module.json 与 pack.info 的 Stage 模型未签名 HAP，文件上限 512 MiB。原生库须提供 arm64-v8a。已签副本再次复核上限为 256 MiB。暂不支持重签已签名包、多模块、APP 容器或所有受限权限。软件包通过摘要校验并不代表发布者值得信任，安装前请检查权限和来源。
 - 账号登录只在华为页面完成。模型仅获得本机入口、阶段和更新摘要，不能通过工具调用提交私钥或批准安装。操作页仅监听本机回环，单次页面会话最长 40 分钟。登录等待最长 10 分钟。关闭页面会话不会撤回已提交的操作。
 - 「我的 → 运行自检」可以检查技能。选原件可以测试无界面试签。保留同版原件与已签副本时，还可以用副本测试无界面复核。该测试不会安装应用，也不能代替系统安装回执。

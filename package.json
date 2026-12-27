@@ -1,7 +1,7 @@
 {
-  "name": "dsh-haplink",
-  "displayName": "HapLink 快签",
-  "version": "0.8.7",
+  "name": "haplink",
+  "displayName": "haplink",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
   "main": "lib/index.js",
@@ -17,7 +17,7 @@
     "README.md",
     "cordis.patch.yml"
   ],
-  "description": "HapLink 快签 · 从侧边栏独立签装，或让 DeepSeek 用 /haplink 无界面签名、安装与更新。",
+  "description": "在鸿蒙手机上用 DSHM 签名、安装和更新 HAP。支持本地文件、GitHub Releases、手动工作台和 DeepSeek。",
   "scripts": {
     "test": "node --test"
   },
@@ -33,10 +33,24 @@
   "dsh": {
     "client": {
       "platform": "web",
-      "inject": ["@deepseek-ai/dsh-client-ui-renderer","@deepseek-ai/dsh-client-ui-slots","@deepseek-ai/dsh-client-ui-primitives","@deepseek-ai/dsh-client-locale","@deepseek-ai/dsh-client-ui-layout"]
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-primitives",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout"
+      ]
     },
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LZZLHY/haplink.git"
+  },
+  "homepage": "https://github.com/LZZLHY/haplink#readme",
+  "bugs": {
+    "url": "https://github.com/LZZLHY/haplink/issues"
   }
 }
