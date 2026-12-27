@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {memoryRequest,startWithBudget,checkCapacity} from '../lib/hap/capacity.js'
 import {createFeed} from '../lib/agent/feed.js'
+import {runtimeNotice} from '../lib/p4/service.js'
 
 const bytes=133442397
 const mib=1048576
@@ -10,7 +11,14 @@ const mem=(avail,total=11000)=>'MemTotal: '+total*1024+' kB\nMemAvailable: '+ava
 test('只为大包提出可承受的启动额度，不压低正常档或已有配置',()=>{
   assert.equal(memoryRequest(bytes,mem(2119)),1024)
   assert.equal(memoryRequest(bytes,mem(8192)),0)
-  assert.equal(memoryRequest(bytes,mem(1580)),0)
+  assert.equal(memoryRequest(bytes,mem(1769)),1024)
+  assert.equal(memoryRequest(bytes,mem(1580)),896)
+  assert.equal(memoryRequest(bytes,mem(1430)),768)
+  assert.equal(memoryRequest(bytes,mem(1400)),0)
+  for(let a=1000;a<5500;a+=31){
+    const wanted=memoryRequest(bytes,mem(a))
+    if(wanted)assert(wanted+640<=a&&wanted%128===0&&wanted>=768)
+  }
   assert.equal(memoryRequest(bytes,mem(2371,2050)),0)
   assert.equal(memoryRequest(10*mib,mem(2400)),0)
   assert.equal(memoryRequest(513*mib,mem(2400)),0)
@@ -36,6 +44,15 @@ test('DSHM 在首次排队回调中取到额度，在子进程启动后立即恢
   delete env[field]
   await startWithBudget(()=>{env[field]='1280'},1024,env)
   assert.equal(env[field],'1280')
+})
+test('内存诊断只显示有界容量，不显示原始宿主日志',()=>{
+  let issue
+  try{checkCapacity('HAP_WORKSPACE_READY 502392 187356',bytes,1024)}catch(e){issue=e}
+  const note=runtimeNotice(issue)
+  assert.match(note,/共 490 MiB，可用 182 MiB/)
+  assert.match(note,/申请 1024 MiB/)
+  issue.memory.requested='private-label'
+  assert(!runtimeNotice(issue).includes('private-label'))
 })
 test('实测内存不足时，先停止大包且不触发循环授权，充足时继续',()=>{
   assert.throws(()=>checkCapacity('HAP_WORKSPACE_READY 502392 187356',bytes),/guest-capacity/)
