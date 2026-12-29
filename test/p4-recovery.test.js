@@ -81,3 +81,23 @@ test('确认前被取消不会触发云端写',async t=>{
  await plan.inspect(0,async()=>number);ctrl.abort()
  await assert.rejects(plan.submit(secret(),true),/aborted/)
 })
+
+test('快速确认不重复下载未选证书。提交仍需匹配当前证书和已登记的设备',async()=>{
+ let lists=0,devices=0,downloads=0
+ const data={external:true,certId:'500',alias:'TEST'}
+ const store={exists:async()=>true,unlock:async()=>({draft:data,save:async()=>{},close(){}})}
+ const cloud={select:()=>({uid:'1',team:'1'}),certificates:async()=>{
+   lists++
+   return lists===1?[{certType:'1',id:'500',certObjectId:'test'}]:[]
+ },device:async()=>{devices++;return '600'}}
+ const options={cloud,signal:AbortSignal.timeout(4000),expectedDevice:'600',openStore:async()=>store,
+   progress:()=>{},identify:async()=>{downloads++;throw Error('unselected')}}
+ const plan=preparation(options)
+ const preview=await plan.inspect(0,async()=>number,'',{selectedIdentity:true})
+ assert.equal(preview.deviceKnown,true)
+ assert.equal(preview.count,1);assert.deepEqual(preview.choices,[])
+ await assert.rejects(plan.submit(null,true),/check-cert/)
+ assert.equal(lists,2);assert.equal(devices,1);assert.equal(downloads,0)
+ const changed=preparation({...options,expectedDevice:'999'})
+ await assert.rejects(changed.inspect(0,async()=>number,'',{selectedIdentity:true}),/device-changed/)
+})
