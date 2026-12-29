@@ -1,7 +1,7 @@
 {
   "name": "dsh-haplink",
   "displayName": "haplink",
-  "version": "0.10.3",
+  "version": "0.11.0",
   "private": true,
   "type": "module",
   "main": "lib/index.js",
@@ -18,7 +18,7 @@
     "THIRD_PARTY_NOTICES.md",
     "cordis.patch.yml"
   ],
-  "description": "在鸿蒙手机上用 DSHM 签名、安装和更新 HAP。支持本地文件、GitHub Releases、手动工作台和 DeepSeek。",
+  "description": "在鸿蒙手机和平板上用 DSHM 签名、安装和更新 HAP。支持本地文件、GitHub Releases、手动工作台和 DeepSeek。",
   "scripts": {
     "test": "node --test"
   },
