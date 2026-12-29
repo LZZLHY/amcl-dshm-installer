@@ -386,3 +386,32 @@ test('缺少清理标记、证书不一致或 Profile 重复不能报告成功',
   }
   assert.throws(()=>seal('not-a-key',{},h(0)),/transport/)
 })
+
+test('过早的未授权通知保留进度，默认等待与普通重连均不再弹窗，用户要求后仅发起一轮',async t=>{
+  let count=0
+  const app=await guidedFixture(t,{phone:async(_p,_s,report,bundle,file,act)=>{
+    count++
+    await report('socket');await report('authorization');await report('trust-pending')
+    if(count===1)throw Object.assign(Error('HDC_AUTH_FAILED'),{notice:'E000003',elapsed:187,promptEnded:true})
+    await report('trust-verifying');await report('authorized')
+    return act(async command=>command==='sdk'?'26':bundle+':\n'+JSON.stringify({
+      name:bundle,versionCode:8,versionName:'2.0',appId:bundle+'_public',installTime:1,updateTime:2}))
+  }})
+  const first=await app.run()
+  assert.equal(first.next,'ask_trust_again')
+  assert.equal(first.attention.kind,'trust_again')
+  assert.equal(first.attention.announce,true)
+  assert.equal((await app.follow(first,{action:'status'})).attention.announce,false)
+  assert.equal((await app.follow(first,{action:'reconnect'})).next,'ask_trust_again')
+  assert.equal(count,1)
+  let last=await app.follow(first,{action:'request_trust'})
+  for(let attempts=0;last.next==='wait'&&attempts<3;attempts++)last=await app.follow(last)
+  assert.equal(last.next,'stop')
+  assert.equal(last.outcome,'current')
+  assert.equal(last.taskId,first.taskId)
+  assert.equal(last.deviceVerified,true)
+  assert.equal(count,2)
+  assert.equal((await app.follow(first,{action:'request_trust'})).outcome,'current')
+  assert.equal(count,2)
+  assert.equal(app.opened.length,0)
+})

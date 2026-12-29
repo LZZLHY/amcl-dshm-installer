@@ -125,3 +125,17 @@ test('经过完整回读后取消试签也会清理副本，并保留已有文�
   assert.deepEqual(await readdir(dir),['original.hap'])
   assert.deepEqual(await readFile(path),raw)
 })
+
+test('原生库整页共用散列时，两个结尾分别补齐，未对齐部分保持逐字节一致',()=>{
+  for(const padding of [0,5,4096])for(const size of [0,17,4095,4096,4097,1048597]){
+    const content=Buffer.alloc(size,0x32),prefix=Buffer.alloc(padding,0x48),tail=Buffer.alloc(70,0x62)
+    const combined=Buffer.concat([prefix,content,tail])
+    const outer=new Verity(combined.length),inner=new Verity(size)
+    const expected=new Verity(combined.length),native=new Verity(size)
+    expected.push(combined);native.push(content);outer.push(prefix)
+    for(let start=0;start<size;start+=1048576)outer.pushAligned(content.subarray(start,start+1048576),inner)
+    outer.push(tail)
+    assert.deepEqual(outer.finish(8192),expected.finish(8192))
+    assert.deepEqual(inner.finish(),native.finish())
+  }
+})
