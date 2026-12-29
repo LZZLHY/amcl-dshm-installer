@@ -85,7 +85,9 @@ test('宿主直签可以处理 ZIP 数据描述符、压缩库和跨页字节码
   const [row]=await directSign(base,[target],null,signal,(event,data)=>stages.push([event,data?.progress]))
   assert.ok(row.bytes>target.bytes&&/^[a-f0-9]{64}$/.test(row.sha256))
   assert.equal(row.output,undefined)
-  assert.equal(stages.at(-1)[1].completed,stages.at(-1)[1].total)
+  const last=stages.filter(([stage,progress])=>stage==='signing'&&progress).at(-1)[1]
+  assert.equal(last.completed,last.total)
+  assert.deepEqual(stages.slice(-2).map(([stage])=>stage),['exporting','export-verified'])
   assert.deepEqual(await readdir(dir),['original.hap'])
 })
 test('身份不匹配、取消以及原件被改写均不发布副本，不降级继续',async t=>{
@@ -109,4 +111,17 @@ test('不支持的 HNP、既有页位图只选择兼容路径。损坏 ZIP 不�
   const {base,target,dir}=await sample(t,[['payload',Buffer.alloc(32,16)]],b=>b[b.indexOf(Buffer.alloc(32,16))]^=1)
   await assert.rejects(directSign(base,[target],null,AbortSignal.timeout(4000)),/hap-crc/)
   assert.deepEqual(await readdir(dir),['original.hap'])
+})
+
+test('经过完整回读后取消试签也会清理副本，并保留已有文件',async t=>{
+  const {dir,base,target,raw,path}=await sample(t,[['payload.bin',Buffer.alloc(262150,22)]])
+  const {readFile}=await import('node:fs/promises')
+  const {exclusiveCopy}=await import('../lib/hap/output.js')
+  const stop=new AbortController()
+  await assert.rejects(exclusiveCopy(path,path,stop.signal),e=>e.code==='EEXIST')
+  await assert.rejects(directSign(base,[target],null,stop.signal,stage=>{
+    if(stage==='export-verified')stop.abort()
+  }),e=>e.name==='AbortError')
+  assert.deepEqual(await readdir(dir),['original.hap'])
+  assert.deepEqual(await readFile(path),raw)
 })
