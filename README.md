@@ -18,11 +18,11 @@ https://github.com/LZZLHY/haplink
 请在本机签名并安装 https://github.com/lindos-ohdev/onionnote 的最新稳定版未签名 HAP。
 先检查 haplink。若没有，请用 DSHM 内置 plugin_manager 从 https://github.com/LZZLHY/haplink 安装并启用 dsh-haplink。
 用 haplink_status 核实状态，加载 haplink 技能，读不到就用 haplink_guide。
-用 haplink_run 的 auto 模式开始，按 haplink_follow 的结果继续。只有确实需要我登录、点信任或确认签装时才提醒我，等待手机回执后继续。
+用 haplink_run 的 auto 模式开始，按 haplink_follow 的结果继续。只有确实需要我登录、点信任或确认签装时才提醒我，等待系统回执后继续。
 不读屏、不代点授权、不用终端安装。已有同版就保留，最后核对系统中的包名、版本和签名身份。
 ```
 
-如果 DSHM 提示需要重启，保存当前任务，重启后回原会话继续。插件必须由 DSHM 安装，不要在手机 Linux 终端中使用 npm 代装。
+如果 DSHM 提示需要重启，保存当前任务，重启后回原会话继续。插件必须由 DSHM 安装，不要在设备的 Linux 终端中使用 npm 代装。
 
 ### 从旧版升级
 
@@ -32,7 +32,7 @@ https://github.com/LZZLHY/haplink
 
 ### 连接与签名准备
 
-安装到手机需要在开发者选项开启无线调试。HarmonyOS 7 上进入「设置 → 系统 → 开发者选项 → 无线调试」。在 DSHM「设备与连接 → 本机操控」点「授权连接」，插件会读取端口记录。签装不要求另外开启整机「授权操作」。只验包或使用已登记设备签名时，可以不连接无线调试。
+安装到本机需要在开发者选项开启无线调试。HarmonyOS 7 上进入「设置 → 系统 → 开发者选项 → 无线调试」。在 DSHM「设备与连接 → 本机操控」点「授权连接」，插件会读取端口记录。签装不要求另外开启整机「授权操作」。只验包或使用已登记设备签名时，可以不连接无线调试。
 
 首次使用可在「我的 → 运行自检」选「用原件测试无界面签名」。它会用一次性测试身份签名，写入并回读临时副本，最后清理。自检不使用个人身份，不会安装应用。若提示无法访问工作区，回到 DSHM 对话，点工作区名称和「添加工作区…」，在「下载」中重新选择 Deepseek Harness 文件夹。无需授权整个下载目录。
 
@@ -65,7 +65,7 @@ https://github.com/LZZLHY/haplink
 | 调用 | 作用 |
 | --- | --- |
 | `haplink_run({url:"owner/repo",intent:"install",mode:"headless"})` | 不创建网页监听，不启动浏览器，按既有的应用许可签名并安装 |
-| `haplink_run({url:"owner/repo",intent:"sign",mode:"headless"})` | 复核副本或直接在手机上签名导出，不安装 |
+| `haplink_run({url:"owner/repo",intent:"sign",mode:"headless"})` | 复核副本或直接在本机签名导出，不安装 |
 | `haplink_run({url:"owner/repo",intent:"inspect",mode:"headless"})` | 核对发行原件和权限，不使用账号或调试端口 |
 | `haplink_run({url:"owner/repo",intent:"test_sign",mode:"headless"})` | 离线试签。使用一次性测试身份，验签后清理，不登录、不安装 |
 | `haplink_status({scope:"files"})` | 列出已导入的本机包和匿名编号。用返回的 `local:…` 代替 url，不能传任意路径 |
@@ -101,7 +101,7 @@ https://github.com/LZZLHY/haplink
 
 ## 开发与验证
 
-在仓外的 Node 22 测试目录安装与手机匹配的 `@deepseek-ai/dsh-tools@0.2.3-alpha.3` 和 package.json 中固定的依赖，将仓库源码作为其子目录，运行 `node --jitless --test`。宿主安装回执用替身测试，不能当作真实手机安装证据。
+在仓外的 Node 22 测试目录安装与设备匹配的 `@deepseek-ai/dsh-tools@0.2.3-alpha.3` 和 package.json 中固定的依赖，将仓库源码作为其子目录，运行 `node --jitless --test`。宿主安装回执用替身测试，不能当作真实手机安装证据。
 
 签名程序由 native/Cargo.lock 锁定，基于 [hapsigner 0.2.0](https://github.com/harmony-contrib/hapsigner-rs)。设备使用 `cargo build --locked --release --target aarch64-unknown-linux-musl` 的生产构建，Rust 1.101.0，rust-lld 自包含链接，构建时通过 remap-path-prefix 移除本机路径。工具必须与插件内的摘要匹配。禁止把启用 host-fixtures 的开发程序部署到手机。
 

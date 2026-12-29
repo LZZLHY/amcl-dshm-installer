@@ -139,3 +139,15 @@ test('原生库整页共用散列时，两个结尾分别补齐，未对齐部�
     assert.deepEqual(inner.finish(),native.finish())
   }
 })
+
+test('副本传输中计算的摘要必须与签名时一致，失败只清理本轮新文件',async t=>{
+  const {dir,path,raw}=await sample(t,[])
+  const {exclusiveCopy}=await import('../lib/hap/output.js')
+  const {createHash}=await import('node:crypto')
+  const signal=AbortSignal.timeout(10000),dest=join(dir,'new-output.hap')
+  await assert.rejects(exclusiveCopy(path,dest,signal,'f'.repeat(64)),/worker-verify/)
+  assert.deepEqual(await readdir(dir),['original.hap'])
+  await exclusiveCopy(path,dest,signal,createHash('sha256').update(raw).digest('hex'))
+  await assert.rejects(exclusiveCopy(path,dest,signal,'0'.repeat(64)),e=>e.code==='EEXIST')
+  assert.equal((await readdir(dir)).length,2)
+})
