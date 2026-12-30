@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createRequire} from 'node:module'
 import {crc32,deflateRawSync} from 'node:zlib'
-import {sameRelease,inspectHap,JIT} from '../lib/hap/archive.js'
+import {sameRelease,inspectHap,summarizeHap,readArtwork,JIT} from '../lib/hap/archive.js'
 import {frame,parseResults,seal} from '../lib/hap/worker.js'
 import {library,localTarget,ingest,rememberOrigin,libraryCard} from '../lib/manual/library.js'
 import {Readable} from 'node:stream'
@@ -42,8 +42,8 @@ function zip(entries,signature=false){
   end.writeUInt32LE(table.length,12);end.writeUInt32LE(offset,16)
   return Buffer.concat([...local,table,end])
 }
-function sample({bundle='org.example.other',declared=bundle,permissions=[],override={},extras=[],signed=false,duplicate=false}={}){
-  const body=JSON.stringify({app:{bundleName:bundle,versionCode:8,versionName:'2.0',minAPIVersion:6000021},
+function sample({bundle='org.example.other',declared=bundle,permissions=[],override={},extras=[],signed=false,duplicate=false,display={}}={}){
+  const body=JSON.stringify({app:{bundleName:bundle,versionCode:8,versionName:'2.0',minAPIVersion:6000021,...display},
     module:{type:'entry',name:'main',deviceTypes:['phone'],requestPermissions:permissions.map(name=>({name})),...override}})
   const pack=JSON.stringify({summary:{app:{bundleName:declared,version:{code:8,name:'2.0'}},
     modules:[{distro:{moduleType:'entry',moduleName:'main'}}]}})
@@ -55,6 +55,73 @@ async function temp(t){
   t.after(()=>rm(dir,{recursive:true,force:true}))
   return dir
 }
+const iconPath='resources/base/media/图标.svg'
+const vector='<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h10v10z"/></svg>'
+function withArtwork(options={}){
+  return sample({display:{label:'真实名称',icon:'main/'+iconPath},extras:[[iconPath,vector,true]],...options})
+}
+test('实际展示优先于仓库名，同版原件、签名副本及只读外部副本均从包内读取',async t=>{
+  const base=await temp(t),dir=join(base,'HAP-Lab'),stop=new AbortController().signal
+  await mkdir(dir)
+  const original=await ingest(base,base,Readable.from([withArtwork()]),withArtwork().length,stop)
+  await rememberOrigin(base,{...original,source:{repo:'https://github.com/owner/misleading',
+    url:'https://github.com/owner/misleading/releases/download/v2/tool.hap',tag:'v2',name:'tool.hap',size:original.bytes,sha256:original.sha256}})
+  for(const name of ['org.example.other-12345678-signed.hap','other.hap'])await writeFile(join(dir,name),withArtwork({signed:true}))
+  const files=await library(base,base,stop)
+  assert.equal(files.length,3)
+  for(const f of files){
+    assert.equal(f.title,'真实名称')
+    assert.match((await readArtwork(join(dir,f.name),f))[0].src,/^data:image\/svg\+xml;base64,/)
+    const display=libraryCard(f)
+    assert(!('artKey' in display));assert(!('name' in display))
+    assert.equal(display.canVerify,!f.external)
+  }
+  const outside=files.find(x=>x.name==='other.hap')
+  assert(outside.signed&&outside.external)
+  await assert.rejects(localTarget(base,base,outside.id,stop),/original-required/)
+  await assert.rejects(inspectHap(join(dir,'other.hap')),/hap-signed/)
+})
+test('可选索引、图标异常不影响包身份，失效预览键不能读替换文件',async t=>{
+  const path=join(await temp(t),'renamed.hap')
+  await writeFile(path,withArtwork())
+  const cached=await summarizeHap(path,false)
+  await writeFile(path,withArtwork({extras:[['resources.index',Buffer.from('invalid')],[iconPath,'<script>bad</script>']]}))
+  await assert.rejects(readArtwork(path,cached),/hap-changed/)
+  const target=await inspectHap(path)
+  assert.equal(target.title,'真实名称');assert.equal(target.bundle,'org.example.other')
+  await assert.rejects(readArtwork(path,target),/hap-icon/)
+  await writeFile(path,withArtwork({display:{label:'$string:missing',icon:'$media:missing'}}))
+  const fallback=await summarizeHap(path,false)
+  assert(!fallback.title&&!fallback.artKey)
+})
+test('工作台仅向已认领的页面按预览键回传图层，刷新状态和其他页面均不可取得图像',async t=>{
+  const base=await temp(t),dir=join(base,'HAP-Lab')
+  await mkdir(dir);await writeFile(join(dir,'sample.hap'),withArtwork())
+  const ctrl=new AbortController()
+  t.after(()=>ctrl.abort())
+  const svc=await startService({home:base,port:0,base,signal:ctrl.signal,notify:()=>{},
+    makeCloud:()=>({close(){}}),worker:async()=>assert.fail('preview must not sign')})
+  const origin='http://127.0.0.1:'+svc.webPort
+  const post=(path,body={},tab='a')=>new Promise((resolve,reject)=>{
+    const req=http.request(origin+'/'+path,{method:'POST',headers:{'content-type':'application/json',origin,'x-amcl-page':tab.repeat(64)}},res=>{
+      let s='';res.on('data',b=>s+=b);res.on('end',()=>resolve({...JSON.parse(s),status:res.statusCode}))
+    });req.on('error',reject);req.end(JSON.stringify(body))
+  })
+  assert.equal((await post('artwork',{key:'0'.repeat(32)})).status,403)
+  const listing=await post('dashboard')
+  assert.equal(listing.status,200);assert(!JSON.stringify(listing).includes('base64,'))
+  const key=listing.files[0].artKey
+  assert.match(key,/^[a-f0-9]{32}$/)
+  assert.equal((await post('artwork',{key},'b')).status,403)
+  assert.equal((await post('artwork',{key:'../sample.hap'})).status,400)
+  assert.equal((await post('artwork',{key:'0'.repeat(32)})).status,404)
+  const result=await post('artwork',{key})
+  assert.equal(result.status,200);assert.equal(result.layers.length,1)
+  assert(!JSON.stringify(await post('status')).includes('base64,'))
+  await writeFile(join(dir,'sample.hap'),sample())
+  assert.equal((await post('artwork',{key})).status,404)
+})
+
 test('从两份内部清单核对包名和权限，不从文件名猜测身份',async t=>{
   const path=join(await temp(t),'AMCL.hap')
   await writeFile(path,sample({permissions:['ohos.permission.INTERNET']}))
