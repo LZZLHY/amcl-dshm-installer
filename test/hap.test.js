@@ -415,3 +415,29 @@ test('过早的未授权通知保留进度，默认等待与普通重连均不�
   assert.equal(count,2)
   assert.equal(app.opened.length,0)
 })
+
+test('用户停留超过 12 秒阅读信任提示时保留原连接，确认一次即继续，不重复提醒',async t=>{
+  let approve,connections=0
+  const accepted=new Promise(resolve=>{approve=resolve})
+  const app=await guidedFixture(t,{phone:async(_port,_signal,report,bundle,file,run)=>{
+    connections++
+    await report('socket');await report('authorization');await report('trust-pending');await accepted
+    await report('trust-verifying');await report('authorized')
+    return run(async k=>k==='sdk'?'26':bundle+':\n'+JSON.stringify({
+      name:bundle,versionName:'2.0',versionCode:8,appId:bundle+'_checked',installTime:3,updateTime:4}))
+  }})
+  const first=await app.run()
+  assert.equal(first.next,'wait');assert.equal(first.attention.kind,'trust');assert(first.attention.announce)
+  assert.equal(first.follow.taskId,first.taskId)
+  const waiting=await app.follow(first,{seconds:13})
+  assert.equal(waiting.next,'wait');assert.equal(waiting.mayReconnect,true)
+  assert.equal(waiting.attention.id,first.attention.id)
+  assert.equal(waiting.attention.announce,false)
+  const stale=await app.follow(first,{action:'reconnect'})
+  assert.equal(stale.next,'wait');assert.equal(connections,1)
+  const done=app.follow(waiting,{seconds:5})
+  approve()
+  const result=await done
+  assert.equal(result.outcome,'current');assert.equal(result.next,'stop');assert.equal(result.deviceVerified,true)
+  assert.equal(connections,1);assert.equal(result.taskId,first.taskId);assert(!app.events.includes('reconnecting'))
+})
