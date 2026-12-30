@@ -1,0 +1,28 @@
+name: 使用问题或回归
+description: 报告可以复现的功能问题，安全问题请使用私密报告
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: 请勿粘贴密钥、Profile、验证码、设备号、回调链接、完整日志或签名副本。
+  - type: input
+    id: environment
+    attributes:
+      label: 版本与设备
+      placeholder: haplink 版本、DSHM 版本、系统版本、设备型号
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 最短复现步骤
+      description: 说明手动或 AI 入口、安装包类型、首装或更新，以及问题出现在哪一步。
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 预期和实际结果
+      description: 可以填写脱敏的错误码，以及是否已经收到系统安装回执。
+    validations:
+      required: true

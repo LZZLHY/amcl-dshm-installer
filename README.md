@@ -1,6 +1,23 @@
 # haplink
 
-在鸿蒙手机和平板上签名、安装和更新 HAP。你可以在 [DSHM](https://github.com/sol5766/dshm) 里直接操作，也可以把 GitHub 链接发给 DeepSeek。两种方式共用同一套原件校验、调试授权与系统安装结果核对。手动操作无需配置模型。
+**开源的 HarmonyOS 应用签名、安装与更新工具。** 目前可在鸿蒙手机和平板的 [DSHM](https://github.com/sol5766/dshm) 里手动使用，也可以把 GitHub 链接交给 DeepSeek。手动使用无需配置模型。
+
+[开始使用](#第一次使用先安装插件) · [English](https://github.com/LZZLHY/haplink/blob/main/docs/overview.en.md) · [架构设计](https://github.com/LZZLHY/haplink/blob/main/docs/architecture.md) · [开发路线](https://github.com/LZZLHY/haplink/blob/main/docs/roadmap.md) · [贡献指南](https://github.com/LZZLHY/haplink/blob/main/CONTRIBUTING.md) · [私密报告安全问题](https://github.com/LZZLHY/haplink/security/advisories/new)
+
+## 我们想和开源社区一起做什么
+
+希望每一位鸿蒙开源应用作者都能给自己的应用加上可靠的「检查更新」。作者维护发行来源和版本，用户掌握自己的签名身份，haplink 负责核对新包、请求必要授权、完成签装并确认系统结果。我们希望更多项目可以直接复用这套能力，少维护一套登录、证书、设备连接与故障恢复代码。
+
+| 入口 | 进度 | 面向的使用场景 |
+| --- | --- | --- |
+| DSHM 插件 · 手动与 DeepSeek | **已可用** | 在手机或平板上选文件、发链接、签装和按需检查更新 |
+| 应用内自更新 SDK | 接口草案 | 第三方应用只为自己检查和提交更新。欢迎[参与设计](https://github.com/LZZLHY/haplink/blob/main/docs/self-update.md) |
+| 鸿蒙独立 HAP | 规划中 | 从系统分享或文件管理器导入，长期维护本机应用 |
+| Windows 客户端与 CLI | 规划中 | USB 和无线连接、设备选择、首次安装与恢复 |
+| 电脑版 DeepSeek Harness 插件 | 规划中 | 在桌面 DSH 对话中调用同一套签装任务 |
+| 本地 MCP 服务 | 规划中 | 面向 Codex、Claude Code 等支持 MCP 的客户端 |
+
+这些入口会共用相同的身份核验和安装规则。独立客户端、SDK、桌面插件及 MCP 还没有可安装版本。下方教程适用于 **DSHM 插件**。GitHub Releases 中标有 ARM64 的兼容工具由插件按需校验使用，不能当作鸿蒙安装包。
 
 ## 已装好 haplink，直接打开聊天
 
@@ -142,8 +159,20 @@ haplink 从 HAP 中读取包名、版本、桌面名称和图标。会优先读�
 
 ## 开发与验证
 
-在仓外的 Node 22 测试目录安装与设备匹配的 `@deepseek-ai/dsh-tools@0.2.3-alpha.3` 和 package.json 中固定的依赖，将仓库源码作为其子目录，运行 `node --jitless --test`。宿主安装回执用替身测试，不能当作真实手机安装证据。
+从公开仓库克隆后，在仓库根目录使用 Node.js 22.20.0 和 npm 10。
+
+```sh
+npm ci --ignore-scripts
+npm run check:distribution
+npm test
+```
+
+只验证接口草案可运行 `npm run test:contracts`。仓内提供生成式 HAP 样本与一次性签名身份，无需 AMCL 源码、真实证书或开发者账号。详见[从源码构建与验证](https://github.com/LZZLHY/haplink/blob/main/docs/build.md)与[接口草案](https://github.com/LZZLHY/haplink/blob/main/contracts/v0.1/README.md)。宿主测试使用模拟的设备回执，真机安装需要另行验收。
 
 签名程序由 native/Cargo.lock 锁定，基于 [hapsigner 0.2.0](https://github.com/harmony-contrib/hapsigner-rs)。设备使用 `cargo build --locked --release --target aarch64-unknown-linux-musl` 的生产构建，Rust 1.101.0，rust-lld 自包含链接，构建时通过 remap-path-prefix 移除本机路径。工具必须与插件内的摘要匹配。禁止把启用 host-fixtures 的开发程序部署到手机。
 
-仅限宿主联合测试，使用宿主目标并加 `--features host-fixtures`，另装 Python cryptography。运行 `node fixture/native-check.mjs <宿主测试程序> <已授权的未签名HAP> <临时目录>`，测试一次性身份、P12 匹配、加密传输、导出和错误拒绝。
+## 许可与安全
+
+haplink 原创代码和文档采用 [Apache License 2.0](LICENSE)。保留 [NOTICE](NOTICE) 及[第三方许可声明](THIRD_PARTY_NOTICES.md)。开源许可不授予安装第三方应用、使用他人账号或签名材料的权利。
+
+使用个人身份处理自己有权调试的软件。请勿在 Issue、聊天、日志或公开附件中提供私钥、证书备份、登录回调、设备号、Profile 或签名副本。详情见[安全政策](https://github.com/LZZLHY/haplink/blob/main/SECURITY.md)。

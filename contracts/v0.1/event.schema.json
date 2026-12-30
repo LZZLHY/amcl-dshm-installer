@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "haplink 0.1 draft — public task event",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "taskId",
+    "cursor",
+    "phase",
+    "next"
+  ],
+  "properties": {
+    "version": {
+      "const": "0.1-draft"
+    },
+    "taskId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "cursor": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "phase": {
+      "enum": [
+        "running",
+        "waiting_trust",
+        "waiting_login",
+        "waiting_approval",
+        "verifying",
+        "finished"
+      ]
+    },
+    "next": {
+      "enum": [
+        "wait",
+        "verify",
+        "stop"
+      ]
+    },
+    "outcome": {
+      "enum": [
+        "inspected",
+        "tested",
+        "signed",
+        "installed",
+        "current",
+        "needs_setup",
+        "unverified",
+        "denied",
+        "cancelled",
+        "blocked",
+        "expired"
+      ]
+    },
+    "verified": {
+      "const": true
+    },
+    "signatureChecked": {
+      "type": "boolean"
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "phase": {
+          "enum": [
+            "running",
+            "waiting_trust",
+            "waiting_login",
+            "waiting_approval"
+          ]
+        },
+        "next": {
+          "const": "wait"
+        },
+        "outcome": false,
+        "verified": false,
+        "signatureChecked": false
+      }
+    },
+    {
+      "properties": {
+        "phase": {
+          "const": "verifying"
+        },
+        "next": {
+          "const": "verify"
+        },
+        "outcome": false,
+        "verified": false,
+        "signatureChecked": false
+      }
+    },
+    {
+      "properties": {
+        "phase": {
+          "const": "finished"
+        },
+        "next": {
+          "const": "stop"
+        },
+        "outcome": {
+          "const": "installed"
+        },
+        "verified": true,
+        "signatureChecked": false
+      },
+      "required": [
+        "outcome",
+        "verified"
+      ]
+    },
+    {
+      "properties": {
+        "phase": {
+          "const": "finished"
+        },
+        "next": {
+          "const": "stop"
+        },
+        "outcome": {
+          "const": "current"
+        },
+        "verified": false,
+        "signatureChecked": true
+      },
+      "required": [
+        "outcome",
+        "signatureChecked"
+      ]
+    },
+    {
+      "properties": {
+        "phase": {
+          "const": "finished"
+        },
+        "next": {
+          "const": "stop"
+        },
+        "outcome": {
+          "not": {
+            "enum": [
+              "installed",
+              "current"
+            ]
+          }
+        },
+        "verified": false,
+        "signatureChecked": false
+      },
+      "required": [
+        "outcome"
+      ]
+    }
+  ]
+}

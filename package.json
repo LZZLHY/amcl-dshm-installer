@@ -15,12 +15,21 @@
     "lib",
     "skills",
     "README.md",
+    "LICENSE",
+    "NOTICE",
     "THIRD_PARTY_NOTICES.md",
     "cordis.patch.yml"
   ],
   "description": "在鸿蒙手机和平板上用 DSHM 签名、安装和更新 HAP。支持本地文件、GitHub Releases、手动工作台和 DeepSeek。",
   "scripts": {
-    "test": "node --test"
+    "test": "node --jitless --test",
+    "test:contracts": "node --jitless --test test/contracts.test.js",
+    "check:distribution": "node scripts/check-distribution.mjs",
+    "test:native": "node fixture/smoke.mjs"
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-tools": "0.2.3-alpha.3",
+    "ajv": "8.21.0"
   },
   "dependencies": {
     "@webhdc/core": "0.1.5",
@@ -30,7 +39,7 @@
   "peerDependencies": {
     "@deepseek-ai/dsh-tools": ">=0.2.3-alpha.3 <0.4.0"
   },
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "dsh": {
     "client": {
       "platform": "web",

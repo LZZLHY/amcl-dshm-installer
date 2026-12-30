@@ -1,0 +1,268 @@
+[
+  {
+    "name": "trust-and-resume",
+    "start": {
+      "version": "0.1-draft",
+      "requestId": "00000000-0000-4000-8000-000000000001",
+      "intent": "install",
+      "artifactRef": "art_syntheticInput01",
+      "deviceRef": "dev_syntheticPhone01",
+      "mode": "auto"
+    },
+    "follow": {
+      "version": "0.1-draft",
+      "taskId": "00000000-0000-4000-8000-000000000101",
+      "cursor": 1
+    },
+    "events": [
+      {
+        "version": "0.1-draft",
+        "taskId": "00000000-0000-4000-8000-000000000101",
+        "cursor": 1,
+        "phase": "waiting_trust",
+        "next": "wait"
+      },
+      {
+        "version": "0.1-draft",
+        "taskId": "00000000-0000-4000-8000-000000000101",
+        "cursor": 2,
+        "phase": "running",
+        "next": "wait"
+      },
+      {
+        "version": "0.1-draft",
+        "taskId": "00000000-0000-4000-8000-000000000101",
+        "cursor": 3,
+        "phase": "verifying",
+        "next": "verify"
+      },
+      {
+        "version": "0.1-draft",
+        "taskId": "00000000-0000-4000-8000-000000000101",
+        "cursor": 4,
+        "phase": "finished",
+        "next": "stop",
+        "outcome": "installed",
+        "verified": true
+      }
+    ]
+  },
+  {
+    "name": "lost-receipt",
+    "start": {
+      "version": "0.1-draft",
+      "requestId": "00000000-0000-4000-8000-000000000002",
+      "intent": "install",
+      "artifactRef": "art_syntheticInput01",
+      "deviceRef": "dev_syntheticPhone01",
+      "mode": "auto"
+    },
+    "follow": {
+      "version": "0.1-draft",
+      "taskId": "00000000-0000-4000-8000-000000000102",
+      "cursor": 1
+    },
+    "events": [
+      {
+        "version": "0.1-draft",
+        "taskId": "00000000-0000-4000-8000-000000000102",
+        "cursor": 1,
+        "phase": "running",
+        "next": "wait"
+      },
+      {
+        "version": "0.1-draft",
+        "taskId": "00000000-0000-4000-8000-000000000102",
+        "cursor": 2,
+        "phase": "verifying",
+        "next": "verify"
+      },
+      {
+        "version": "0.1-draft",
+        "taskId": "00000000-0000-4000-8000-000000000102",
+        "cursor": 3,
+        "phase": "finished",
+        "next": "stop",
+        "outcome": "unverified"
+      }
+    ]
+  },
+  {
+    "name": "preserve-existing",
+    "start": {
+      "version": "0.1-draft",
+      "requestId": "00000000-0000-4000-8000-000000000003",
+      "intent": "install",
+      "artifactRef": "art_syntheticInput01",
+      "deviceRef": "dev_syntheticPhone01",
+      "mode": "auto"
+    },
+    "follow": {
+      "version": "0.1-draft",
+      "taskId": "00000000-0000-4000-8000-000000000103",
+      "cursor": 1
+    },
+    "events": [
+      {
+        "version": "0.1-draft",
+        "taskId": "00000000-0000-4000-8000-000000000103",
+        "cursor": 1,
+        "phase": "running",
+        "next": "wait"
+      },
+      {
+        "version": "0.1-draft",
+        "taskId": "00000000-0000-4000-8000-000000000103",
+        "cursor": 2,
+        "phase": "finished",
+        "next": "stop",
+        "outcome": "current",
+        "signatureChecked": true
+      }
+    ]
+  },
+  {
+    "name": "signature-only",
+    "start": {
+      "version": "0.1-draft",
+      "requestId": "00000000-0000-4000-8000-000000000004",
+      "intent": "sign",
+      "artifactRef": "art_syntheticInput01",
+      "mode": "headless"
+    },
+    "follow": {
+      "version": "0.1-draft",
+      "taskId": "00000000-0000-4000-8000-000000000104",
+      "cursor": 1
+    },
+    "events": [
+      {
+        "version": "0.1-draft",
+        "taskId": "00000000-0000-4000-8000-000000000104",
+        "cursor": 1,
+        "phase": "running",
+        "next": "wait"
+      },
+      {
+        "version": "0.1-draft",
+        "taskId": "00000000-0000-4000-8000-000000000104",
+        "cursor": 2,
+        "phase": "finished",
+        "next": "stop",
+        "outcome": "signed"
+      }
+    ]
+  },
+  {
+    "name": "trust-denied",
+    "start": {
+      "version": "0.1-draft",
+      "requestId": "00000000-0000-4000-8000-000000000005",
+      "intent": "install",
+      "artifactRef": "art_syntheticInput01",
+      "deviceRef": "dev_syntheticPhone01",
+      "mode": "auto"
+    },
+    "follow": {
+      "version": "0.1-draft",
+      "taskId": "00000000-0000-4000-8000-000000000105",
+      "cursor": 1
+    },
+    "events": [
+      {
+        "version": "0.1-draft",
+        "taskId": "00000000-0000-4000-8000-000000000105",
+        "cursor": 1,
+        "phase": "waiting_trust",
+        "next": "wait"
+      },
+      {
+        "version": "0.1-draft",
+        "taskId": "00000000-0000-4000-8000-000000000105",
+        "cursor": 2,
+        "phase": "finished",
+        "next": "stop",
+        "outcome": "denied"
+      }
+    ]
+  },
+  {
+    "name": "self-update",
+    "start": {
+      "version": "0.1-draft",
+      "requestId": "00000000-0000-4000-8000-000000000006",
+      "intent": "self_update",
+      "artifactRef": "art_syntheticInput01",
+      "mode": "auto"
+    },
+    "follow": {
+      "version": "0.1-draft",
+      "taskId": "00000000-0000-4000-8000-000000000106",
+      "cursor": 1
+    },
+    "events": [
+      {
+        "version": "0.1-draft",
+        "taskId": "00000000-0000-4000-8000-000000000106",
+        "cursor": 1,
+        "phase": "waiting_approval",
+        "next": "wait"
+      },
+      {
+        "version": "0.1-draft",
+        "taskId": "00000000-0000-4000-8000-000000000106",
+        "cursor": 2,
+        "phase": "running",
+        "next": "wait"
+      },
+      {
+        "version": "0.1-draft",
+        "taskId": "00000000-0000-4000-8000-000000000106",
+        "cursor": 3,
+        "phase": "verifying",
+        "next": "verify"
+      },
+      {
+        "version": "0.1-draft",
+        "taskId": "00000000-0000-4000-8000-000000000106",
+        "cursor": 4,
+        "phase": "finished",
+        "next": "stop",
+        "outcome": "installed",
+        "verified": true
+      }
+    ]
+  },
+  {
+    "name": "self-update-missing-permission",
+    "start": {
+      "version": "0.1-draft",
+      "requestId": "00000000-0000-4000-8000-000000000007",
+      "intent": "self_update",
+      "artifactRef": "art_syntheticInput01",
+      "mode": "headless"
+    },
+    "follow": {
+      "version": "0.1-draft",
+      "taskId": "00000000-0000-4000-8000-000000000107",
+      "cursor": 1
+    },
+    "events": [
+      {
+        "version": "0.1-draft",
+        "taskId": "00000000-0000-4000-8000-000000000107",
+        "cursor": 1,
+        "phase": "running",
+        "next": "wait"
+      },
+      {
+        "version": "0.1-draft",
+        "taskId": "00000000-0000-4000-8000-000000000107",
+        "cursor": 2,
+        "phase": "finished",
+        "next": "stop",
+        "outcome": "needs_setup"
+      }
+    ]
+  }
+]

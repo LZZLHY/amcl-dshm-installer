@@ -1,0 +1,9 @@
+haplink
+Copyright 2026 haplink contributors
+
+haplink is an independent project. Its original code and documentation are
+licensed under the Apache License, Version 2.0. Third-party works retain
+their own licenses and attribution. See THIRD_PARTY_NOTICES.md.
+
+Portions of the HAP signing implementation follow hapsigner-rs.
+Copyright (c) 2026-present richerfu (MIT).

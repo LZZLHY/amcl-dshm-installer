@@ -1,0 +1,33 @@
+name: 功能、架构与自更新接入
+description: 为应用作者和各客户端提出可验证的改进
+title: "[Design] "
+body:
+  - type: dropdown
+    id: scope
+    attributes:
+      label: 涉及的入口
+      multiple: true
+      options:
+        - 自更新 SDK
+        - 鸿蒙独立版
+        - Windows 与 CLI
+        - DSHM 插件
+        - 电脑版 DeepSeek Harness
+        - MCP
+        - 公共核心与其他
+    validations:
+      required: true
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 使用场景和现在的困难
+      description: 可给出公开的应用项目地址或合成示例，请不要附上签名材料。
+    validations:
+      required: true
+  - type: textarea
+    id: criteria
+    attributes:
+      label: 如何判断成功
+      description: 请同时说明拒绝授权、连接中断或身份不匹配时的行为。
+    validations:
+      required: true

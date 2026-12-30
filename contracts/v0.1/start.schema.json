@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "haplink 0.1 draft — start a task with bound handles",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "requestId",
+    "intent",
+    "artifactRef",
+    "mode"
+  ],
+  "properties": {
+    "version": {
+      "const": "0.1-draft"
+    },
+    "requestId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "intent": {
+      "enum": [
+        "inspect",
+        "test_sign",
+        "sign",
+        "install",
+        "self_update"
+      ]
+    },
+    "artifactRef": {
+      "type": "string",
+      "pattern": "^art_[A-Za-z0-9_-]{16,64}$"
+    },
+    "deviceRef": {
+      "type": "string",
+      "pattern": "^dev_[A-Za-z0-9_-]{16,64}$"
+    },
+    "mode": {
+      "enum": [
+        "auto",
+        "headless"
+      ]
+    }
+  },
+  "if": {
+    "properties": {
+      "intent": {
+        "const": "install"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "deviceRef": true
+    },
+    "required": [
+      "deviceRef"
+    ]
+  },
+  "else": {
+    "properties": {
+      "deviceRef": false
+    }
+  }
+}
