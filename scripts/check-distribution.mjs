@@ -41,9 +41,12 @@ for (const path of tracked) {
   const text=read(path)
   assert.doesNotMatch(text,/-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|github_pat_[a-zA-Z0-9_]{40,}|gh[pousr]_[A-Za-z0-9]{36,}/,path)
   if (!path.endsWith('.md')) continue
-  for (const [,url] of text.matchAll(/\[[^\]]*]\(([^)\s]+)\)/g)) {
+  const repoURL='https://github.com/LZZLHY/haplink/blob/main/'
+  for (const [,link] of text.matchAll(/\[[^\]]*]\(([^)\s]+)\)/g)) {
+    const internal=link.startsWith(repoURL)
+    const url=internal ? link.slice(repoURL.length) : link
     if (url.startsWith('#')||url.startsWith('https://')||url.startsWith('mailto:')) continue
-    const dest=posix.normalize(posix.join(posix.dirname(path),url.split('#')[0]))
+    const dest=posix.normalize(posix.join(internal ? '.' : posix.dirname(path),url.split('#')[0]))
     assert.ok(files.has(dest)||tracked.some(f=>f.startsWith(dest.replace(/\/$/,'')+'/')),path+' has an unresolved link: '+url)
   }
 }

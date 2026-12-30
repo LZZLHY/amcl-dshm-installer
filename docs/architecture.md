@@ -1,6 +1,6 @@
 # haplink 架构设计
 
-**状态　提案 0.1** · [开发路线](roadmap.md) · [自更新 SDK](self-update.md) · [任务契约](../contracts/v0.1/README.md) · [当前插件](../README.md)
+**状态　提案 0.1** · [开发路线](roadmap.md) · [自更新 SDK](self-update.md) · [DSH 与 MCP](agent-integrations.md) · [任务契约](../contracts/v0.1/README.md) · [当前插件](../README.md)
 
 目标是让一个鸿蒙应用在采用 haplink 后，可以由自己的更新页、独立签装器或经授权的助手发起同一类任务。无论从哪里进入，同一份原件、目标设备、权限和安装记录都应得到相同的决策。
 

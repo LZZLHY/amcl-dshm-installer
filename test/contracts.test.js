@@ -101,6 +101,30 @@ for (const [name,states] of Object.entries(feedCases)) {
   })
 }
 
+test('an observation timeout or cancelled observer cannot grant or terminate system trust', async () => {
+  const feed = createFeed('install')
+  feed.publish({state:'trust-pending'})
+  const first = feed.snapshot(true)
+  const tick = await feed.wait(first.cursor,0)
+  assert.equal(tick.taskId,first.taskId)
+  assert.equal(tick.cursor,first.cursor)
+  assert.equal(tick.attention.announce,false)
+  assert.equal(tick.next,'wait')
+  const observer = new AbortController()
+  const abandoned = feed.wait(tick.cursor,5000,observer.signal)
+  observer.abort()
+  await assert.rejects(abandoned,{name:'AbortError'})
+  assert.equal(feed.snapshot().phase,'trust-pending')
+  const continued = feed.wait(tick.cursor,5000)
+  feed.publish({state:'authorized'})
+  const active = await continued
+  assert.equal(active.taskId,first.taskId)
+  assert.ok(active.cursor>tick.cursor)
+  assert.equal(active.phase,'authorized')
+  assert.equal(active.attention,undefined)
+  assert.equal(active.outcome,undefined)
+})
+
 test('same origin and signing identity are necessary but insufficient for unattended updates', () => {
   const repo='https://github.com/example/reader', profile='a'.repeat(64)
   const before={code:11,appIdHash:'identityA'}

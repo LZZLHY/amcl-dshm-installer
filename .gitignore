@@ -41,6 +41,11 @@ hap-lab-arm64
 *.hprof
 *.db
 *.sqlite*
+__pycache__/
+*.pyc
+.venv/
+session-key
+wrapped.json
 .DS_Store
 Thumbs.db
 /.idea/

@@ -19,6 +19,8 @@
 
 这些入口会共用相同的身份核验和安装规则。独立客户端、SDK、桌面插件及 MCP 还没有可安装版本。下方教程适用于 **DSHM 插件**。GitHub Releases 中标有 ARM64 的兼容工具由插件按需校验使用，不能当作鸿蒙安装包。
 
+想参与开发，可以阅读[项目治理](https://github.com/LZZLHY/haplink/blob/main/GOVERNANCE.md)、[应用自更新设计](https://github.com/LZZLHY/haplink/blob/main/docs/self-update.md)和[桌面 DSH 与 MCP 接入方案](https://github.com/LZZLHY/haplink/blob/main/docs/agent-integrations.md)，也可以直接[提出你的使用场景](https://github.com/LZZLHY/haplink/issues/new?template=proposal.yml)。
+
 ## 已装好 haplink，直接打开聊天
 
 在 DSHM 打开 **设置 → haplink → DeepSeek**。应用链接默认是 AMCL，想安装其他应用时点「换个应用」，粘贴它的 GitHub 仓库、发行页或未签名 HAP 附件地址。
